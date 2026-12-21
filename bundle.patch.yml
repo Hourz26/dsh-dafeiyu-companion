@@ -1,0 +1,4 @@
+# 大肥鱼陪伴独立插件入口
+- insert:
+    - id: dafeiyu-companion
+      name: ./index.js

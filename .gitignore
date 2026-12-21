@@ -1,0 +1,11 @@
+node_modules/
+*.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.secrets/
+backups/
+stickers/
+.DS_Store
+.env
+.env.*
