@@ -1,68 +1,60 @@
 # 大肥鱼陪伴 (`dsh-dafeiyu-companion`)
 
-面向 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) 的独立拟人化陪伴插件，基于 OneBot v11 协议独立接管 QQ 私聊与群聊，内置生活节律、长期记忆、贴吧自主互动、向量表情包、本地离线 TTS 语音与陪伴小屋 Web 管理面板。
+面向 **DeepSeek Harness (DSH)** 的独立虚拟陪伴插件，接入 OneBot v11（QQ 私聊 / 群聊）、百度贴吧、本地向量表情包、本地离线 TTS 语音与独立长期记忆/作息引擎，提供专属 Web 管理面板「大肥鱼陪伴小屋」。
 
-## 核心功能
+## 核心特性
 
-- **QQ 私聊与群聊（OneBot v11）**
-  - 私聊防抖合批、智能引文/代码块保护分段（`‹split›` / `<split>` + 1s–4s 对数拟真间隔）、多图视觉输入、撤回沉默、晚安收尾沉默与输入状态提示。
-  - 群聊白名单、纯 `@` / 戳一戳唤醒、活跃旁听窗口话题自判、防自言自语空气守卫、冷场主动暖群，以及严格隔离私聊记忆的隐私边界。
-  - QQ 社交能力：个性签名、状态同步、空间动态与表情收藏/发送。
-- **拟人化生活节律与记忆系统**
-  - 精力、心情、作息/午休/睡眠、每日节目单、每日穿搭、晚安日记、晨间梦境、天气感知与 SQLite 自动备份。
-  - 分类长期记忆（`fact` / `preference` / `experience` / `milestone` / `tieba`）+ BM25/时间衰减召回 + 核心记忆准入控制 + 表达学习卡片。
-  - 独立干净会话摘要压缩（`compaction`），保护人格不被长上下文稀释。
-- **贴吧自主互动**
-  - Cookie 本机 `0600` 保存、每日一键签到、准学/准回/准发白名单隔离、主楼与楼中楼安全回帖（防幽灵子楼与同帖死循环上限）、主动图文回帖与逛吧记忆归档。
-- **向量表情包 & 本地离线 TTS**
-  - 支持 OpenAI 兼容 Embeddings（如 `bge-m3`）混合向量检索与 BM25 兜底，模型主动贴图 + 概率兜底贴图统一路线。
-  - 对接本地离线 TTS 服务（如 32kHz GPT-SoVITS ONNX），支持 `dafeiyu_voice` 工具主动发语音、概率自动语音（含分段词自动跳过）与「对方正在说话」心跳提示。
-- **陪伴小屋 Web 管理面板**
-  - 直接集成在 DSH Web 侧栏，支持桌面与移动端响应式布局，覆盖状态总览、人格与聊天、记忆与学习、贴吧活动、表情包库、TTS 语音、群聊管理与数据备份。
+- **QQ 私聊与群聊接管（OneBot v11）**
+  - 自动拉起并绑定专属工作区会话，支持精简聊天工具白名单、防抖合并、拟真对数分段延迟（`‹split›` / `<split>`）、撤回沉默与晚安收尾沉默。
+  - 群聊支持白名单、纯 `@` / 戳一戳唤醒、活跃旁听窗口话题自判、空气守卫防刷屏、严格私聊隐私隔离与冷场主动暖群。
+  - 支持多模态识图、合并转发解析、QQ 表情收藏、个性签名、自定义在线状态同步与空间说说。
+- **独立拟真生活与主动联系**
+  - 完整作息节律（清醒 / 午休 / 睡眠 / 起床宽限）、每日日程、每日穿搭、晚安日记、晨间梦境、天气感知与纪念日提醒。
+  - 支持私聊主动找人、跟进回访与空闲逛贴吧分享，带静默时段、冷却与每日配额控制。
+- **长期记忆与表达学习**
+  - 分类长期记忆（`fact` / `preference` / `experience` / `milestone` / `tieba`）+ BM25 衰减检索 + 严格准入的核心记忆 + 表达/梗学习卡片。
+  - 独立的干净上下文压缩引擎（`lib/compaction.mjs`），保护人设与动态上下文不被稀释。
+- **本地表情包与离线语音（TTS）**
+  - 支持表情包向量检索（OpenAI 兼容 Embedding API + BM25 兜底），统一采用「模型主动调用 → 概率兜底」双层策略。
+  - 对接本地离线 32kHz TTS 服务，支持 `dafeiyu_voice` 主动发语音、按概率自动转语音（含分段词自动跳过）以及 QQ「对方正在说话」状态心跳。
+- **百度贴吧自治互动**
+  - 支持浏览器 Cookie 0600 本地加密存储、准逛/准学/准回/准发四重白名单与频率限制。
+  - 读帖学习与轻量回帖/发帖双轨解耦，支持带图回帖、收件箱楼中楼追踪与防 AI 互回死循环熔断，全程共享完整角色人格。
 
 ## 目录结构
 
 ```text
-dsh-dafeiyu-companion/
-├── index.js                  # 插件入口与服务装配
-├── client.js                 # DSH Web 陪伴小屋面板 UI
-├── host-peers.mjs            # 宿主 peer 模块解析
-├── bundle.patch.yml          # DSH bundle 补丁配置
+.
+├── index.js                 # 插件入口与服务编排
+├── client.js                # DSH Web 管理面板（大肥鱼陪伴小屋）
+├── host-peers.mjs           # 前端宿主依赖桥接
+├── bundle.patch.yml         # DSH 插件打包配置
+├── package.json
 ├── lib/
-│   ├── admin-api.mjs         # 陪伴小屋管理 REST API (/api/dafeiyu/v1)
-│   ├── chat-pipeline.mjs     # 私聊/群聊收发管线、防抖、分段、自动语音/表情
-│   ├── compaction.mjs        # 会话干净摘要压缩引擎
-│   ├── compaction-config.mjs # 压缩参数边界校验
-│   ├── dsh-bridge.mjs        # DSH 会话/工具/提示词桥接与后台 LLM 调用
-│   ├── life.mjs              # 作息、精力、日程、穿搭、日记、梦境、天气
-│   ├── memory-engine.mjs     # 长期记忆检索、时间衰减、核心记忆整理
-│   ├── onebot.mjs            # OneBot v11 WebSocket 客户端与媒体发送
-│   ├── proactive.mjs         # 主动联系、主动暖群、贴吧巡逛/回帖/收件箱
-│   ├── sticker-engine.mjs    # 向量 + BM25 混合表情包检索
-│   ├── store.mjs             # Node 内置 SQLite 持久化层
-│   ├── tieba-reader.mjs      # 百度贴吧读写、签帖、楼中楼与图床上传
-│   └── tts-engine.mjs        # 本地离线 TTS 客户端与串行合成队列
+│   ├── admin-api.mjs        # 本地管理 REST API（/api/dafeiyu/v1）
+│   ├── chat-pipeline.mjs    # 私聊/群聊消息管线、防抖、分段、自动表情/语音
+│   ├── compaction.mjs       # 陪伴会话专用上下文摘要压缩
+│   ├── compaction-config.mjs
+│   ├── dsh-bridge.mjs       # DSH 会话桥接、系统提示词与专属工具注册
+│   ├── life.mjs             # 作息、日程、穿搭、天气、日记与梦境引擎
+│   ├── memory-engine.mjs    # 长期记忆检索、核心记忆准入与阶段总结
+│   ├── onebot.mjs           # OneBot v11 WebSocket 客户端
+│   ├── proactive.mjs        # 主动联系、主动暖群与贴吧自治引擎
+│   ├── sticker-engine.mjs   # 表情包混合向量检索与管理
+│   ├── store.mjs            # SQLite 持久化层与本地备份轮转
+│   ├── tieba-reader.mjs     # 贴吧协议读写、上传图床与安全风控
+│   └── tts-engine.mjs       # 本地离线 TTS 串行客户端
 └── test/
-    └── verify.test.mjs       # 单元与集成测试（node:test）
+    └── verify.test.mjs      # 单元测试套件
 ```
 
-## 环境要求与安装
+## 安装与测试
 
-- **Node.js** `>= 24`（使用内置 `node:sqlite` 与 `node:test`）
-- **DSH** `>= 0.1.7-rc.1`
-- OneBot v11 网关（如 NapCat / LLOneBot / SnowLuma 等）
-
-将本目录放入 `~/.dsh/plugins/dsh-dafeiyu-companion/` 并安装依赖：
+1. 将本仓库放入 DSH 插件目录（如 `~/.dsh/plugins/dsh-dafeiyu-companion`）。
+2. 运行单元测试（需 Node.js >= 22.5，使用内置 `node:sqlite` 与 `node:test`）：
 
 ```bash
-cd ~/.dsh/plugins/dsh-dafeiyu-companion
-npm install
+node --test test/verify.test.mjs
 ```
 
-重启 DSH 服务后，在 DSH Web 左侧栏进入「大肥鱼陪伴」面板配置 OneBot 地址、Token、主人 QQ 号与人格即可启用。所有运行期数据（SQLite、表情包、备份、密钥）均存储在 `~/.dsh/dafeiyu-companion/`，与插件源码目录分离。
-
-## 运行测试
-
-```bash
-npm test
-```
+3. 启动或重启 DSH 服务后，在 Web 界面左侧进入「大肥鱼陪伴小屋」配置 OneBot、角色人格、贴吧与语音参数（运行期数据默认存放在 `~/.dsh/dafeiyu-companion/`，与插件代码隔离）。

@@ -1,11 +1,12 @@
 node_modules/
 *.log
 *.sqlite
-*.sqlite-wal
 *.sqlite-shm
+*.sqlite-wal
 .secrets/
 backups/
 stickers/
+workspaces/
 .DS_Store
 .env
 .env.*
