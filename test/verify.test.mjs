@@ -1504,6 +1504,13 @@ test('Proactive group warming: idle check, unanswered air-guard breaker, cooldow
     assert.equal(rWarm2.sent, true)
     assert.equal(store.countGroupWarmToday('200000002'), 2)
 
+    // 5. 次日熔断按自然日重置：昨天最后一条是小鲸鱼且没人回，今天冷场足够久仍可重新暖一次
+    fakeNow = new Date('2026-12-20T10:00:00+08:00').getTime()
+    const rNextDay = await proactive.evaluateGroupWarmOnce({ manual: false })
+    assert.equal(rNextDay.sent, true, '跨天后无人回应的熔断应重置，不能永久锁死')
+    assert.equal(rNextDay.group_id, '200000002')
+    assert.equal(store.countGroupWarmToday('200000002'), 1)
+
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -1841,6 +1848,19 @@ test('Admin API readJsonBody preserves multi-byte UTF-8 characters split across 
     const saved = store.getSettings().persona
     assert.equal(saved, persona, '跨 chunk 边界的中文与 Emoji 保存后必须 100% 完整无乱码')
     assert.ok(!saved.includes('\uFFFD'))
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Tieba per-thread auto-reply cap counts top-level replies with empty post_id', () => {
+  const dir = makeTempDir()
+  try {
+    const store = new DafeiyuStore(dir)
+    store.createTiebaOutbox({ kind: 'tieba.reply', bar: '大肥鱼', thread_id: '11315218591', post_id: '', body: '一', status: 'confirmed' })
+    store.createTiebaOutbox({ kind: 'tieba.reply', bar: '大肥鱼', thread_id: '11315218591', post_id: '154278360455', body: '二', status: 'confirmed' })
+    assert.equal(store.countRecentTiebaInboxRepliesInThread('11315218591', 24), 2, '空 post_id 的主楼新回帖也必须计入同帖上限')
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
