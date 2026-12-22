@@ -1973,3 +1973,72 @@ test('PhoneController: disabled by default, safety blocks, argv wiring and rate 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('PhoneController: observe and tap return strict lossless JSON without undefined properties', async () => {
+  const dir = makeTempDir()
+  let store = null
+  const assertLossless = (value, where = 'result') => {
+    if (value === null) return
+    if (['string', 'boolean'].includes(typeof value)) return
+    if (typeof value === 'number') {
+      assert.ok(Number.isFinite(value), `${where} 不能包含 NaN/Infinity`)
+      return
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => assertLossless(item, `${where}[${i}]`))
+      return
+    }
+    assert.equal(typeof value, 'object', `${where} 必须是 JSON 可表示的值`)
+    for (const [key, item] of Object.entries(value)) {
+      assert.notEqual(item, undefined, `${where}.${key} 不能显式为 undefined`)
+      assertLossless(item, `${where}.${key}`)
+    }
+  }
+  try {
+    store = new DafeiyuStore(dir)
+    store.updateSettings({ phone: { enabled: true, adb_path: '/usr/bin/adb', serial: '172.28.0.1:5555' } })
+    const xml = '<hierarchy><node text="微信" class="android.widget.TextView" clickable="true" bounds="[40,100][300,180]" /><node text="" class="android.widget.EditText" bounds="[40,300][1000,420]" /></hierarchy>'
+    const fakeExec = async (_file, args) => {
+      if (args[0] === 'version') return { stdout: 'Android Debug Bridge version 1.0.41\n', stderr: '' }
+      if (args[0] === 'devices') return { stdout: 'List of devices attached\n172.28.0.1:5555\tdevice\n', stderr: '' }
+      const joined = args.map(String).join(' ')
+      if (args.includes('wm')) return { stdout: 'Physical size: 1440x3168\n', stderr: '' }
+      if (joined.includes('dumpsys power')) return { stdout: 'mWakefulness=Awake\n', stderr: '' }
+      if (joined.includes('dumpsys window')) return { stdout: 'mCurrentFocus=Window{123 u0 com.tencent.mm/.Launcher}\n', stderr: '' }
+      if (args.includes('uiautomator')) return { stdout: 'UI hierchary dumped to: /sdcard/dafeiyu_ui.xml\n', stderr: '' }
+      if (args.includes('cat')) return { stdout: xml, stderr: '' }
+      if (args.includes('screencap')) return { stdout: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(128, 7)]), stderr: '' }
+      return { stdout: '', stderr: '' }
+    }
+    const phone = new PhoneController({ store, execFileFn: fakeExec, logger: { warn() {} } })
+
+    const plain = await phone.observe({ includeScreenshot: false })
+    assert.equal(plain.ok, true)
+    assert.equal(plain.elements_count, 2)
+    assert.equal(Object.hasOwn(plain, 'ui_error'), false, '没有读屏错误时应省略 ui_error')
+    assert.equal(Object.hasOwn(plain, 'screenshot_data_url'), false, '未请求截图时应省略 screenshot_data_url')
+    assertLossless(plain, 'observe(no screenshot)')
+    assert.deepEqual(JSON.parse(JSON.stringify(plain)), plain, 'JSON 往返后结果必须完全一致')
+
+    const withShot = await phone.observe({ includeScreenshot: true })
+    assert.equal(withShot.ok, true)
+    assert.ok(withShot.screenshot_data_url.startsWith('data:image/png;base64,'))
+    assert.equal(Object.hasOwn(withShot, 'ui_error'), false)
+    assertLossless(withShot, 'observe(screenshot)')
+    assert.deepEqual(JSON.parse(JSON.stringify(withShot)), withShot)
+
+    const coordTap = await phone.executeAction({ action: 'tap', x: 123, y: 456 })
+    assert.equal(coordTap.ok, true)
+    assert.equal(Object.hasOwn(coordTap, 'label'), false, '纯坐标点击不应带 label: undefined')
+    assertLossless(coordTap, 'tap(coords)')
+    assert.deepEqual(JSON.parse(JSON.stringify(coordTap)), coordTap)
+
+    const labelTap = await phone.executeAction({ action: 'tap', element_index: 1 })
+    assert.equal(labelTap.ok, true)
+    assert.equal(labelTap.label, '微信')
+    assertLossless(labelTap, 'tap(element_index)')
+  } finally {
+    try { store?.close() } catch {}
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
