@@ -375,6 +375,7 @@ window.__ModuleLoader__.load({
           { id: 'overview', label: '今日概览', keywords: '状态 精力 心情 穿搭 节目单 日程 纪念日' },
           { id: 'rhythm', label: '作息与精力', keywords: '睡觉 午休 起床 精力 衰减 恢复 免打扰 时间线 穿搭 日记 梦境' },
           { id: 'perception', label: '世界感知', keywords: '天气 节气 RSS 网页 感知 城市' },
+          { id: 'phone', label: '手机操控', keywords: '手机 ADB 操控 截屏 亮屏 自动化 无线调试 DroidSpace' },
         ],
       },
       {
@@ -582,6 +583,14 @@ window.__ModuleLoader__.load({
         qweatherKey: '',
         newsRss: 'https://daily.juya.uk/rss.xml',
         webFetchEnabled: true,
+        phoneEnabled: false,
+        phoneAdbPath: 'adb',
+        phoneSerial: '127.0.0.1:5555',
+        phoneAlwaysMount: false,
+        phoneAllowSensitive: false,
+        phoneMaxActionsPerMin: 20,
+        phoneAllowedPkgs: '',
+        phoneBlockedPkgs: '',
         tiebaEnabled: true,
         tiebaBars: '图拉丁, 抗压背锅, 孙笑川',
         tiebaReplyBars: [],
@@ -655,6 +664,8 @@ window.__ModuleLoader__.load({
       const [qzoneFeeds, setQzoneFeeds] = React.useState([]);
       const [qzoneCommentMap, setQzoneCommentMap] = React.useState({});
       const [qqCustomFaces, setQqCustomFaces] = React.useState([]);
+      const [phoneProbe, setPhoneProbe] = React.useState(null);
+      const [phoneSnap, setPhoneSnap] = React.useState(null);
       const [ttsTestText, setTtsTestText] = React.useState('主人晚上好呀，大肥鱼现在会用自己的声音说话啦！');
       const [ttsPreviewUrl, setTtsPreviewUrl] = React.useState('');
       const [ttsTestInfo, setTtsTestInfo] = React.useState('');
@@ -789,6 +800,14 @@ window.__ModuleLoader__.load({
             qweatherKey: s.perception?.qweather_api_key || '',
             newsRss: s.perception?.news_rss_url || 'https://daily.juya.uk/rss.xml',
             webFetchEnabled: s.perception?.web_fetch_enabled !== false,
+            phoneEnabled: s.phone?.enabled === true,
+            phoneAdbPath: s.phone?.adb_path || 'adb',
+            phoneSerial: s.phone?.serial || '127.0.0.1:5555',
+            phoneAlwaysMount: s.phone?.always_mount === true,
+            phoneAllowSensitive: s.phone?.allow_sensitive_actions === true,
+            phoneMaxActionsPerMin: s.phone?.max_actions_per_minute ?? 20,
+            phoneAllowedPkgs: (s.phone?.allowed_packages || []).join(', '),
+            phoneBlockedPkgs: (s.phone?.blocked_packages || []).join(', '),
             tiebaEnabled: s.tieba?.enabled !== false,
             tiebaBars: (s.tieba?.bars || ['图拉丁', '抗压背锅', '孙笑川']).join(', '),
             tiebaReplyBars: s.tieba?.autonomous_reply_bars || [],
@@ -968,6 +987,16 @@ window.__ModuleLoader__.load({
           qweather_api_key: form.qweatherKey.trim(),
           news_rss_url: form.newsRss.trim(),
           web_fetch_enabled: form.webFetchEnabled,
+        },
+        phone: {
+          enabled: form.phoneEnabled,
+          adb_path: String(form.phoneAdbPath || 'adb').trim() || 'adb',
+          serial: String(form.phoneSerial || '127.0.0.1:5555').trim(),
+          always_mount: form.phoneAlwaysMount,
+          allow_sensitive_actions: form.phoneAllowSensitive,
+          max_actions_per_minute: Math.max(1, Number(form.phoneMaxActionsPerMin || 20)),
+          allowed_packages: String(form.phoneAllowedPkgs || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
+          blocked_packages: String(form.phoneBlockedPkgs || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
         },
         tieba: {
           enabled: form.tiebaEnabled,
@@ -1240,6 +1269,88 @@ window.__ModuleLoader__.load({
               h('div', { style: { marginTop: 10 } },
                 h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存感知设置')
               )
+            )
+          );
+        }
+
+        if (curSub === 'phone') {
+          const runPhoneProbe = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/probe`, { method: 'POST' });
+              const json = await res.json();
+              setPhoneProbe(json);
+              setMsg(json.ok ? `本地 ADB 已连接：${json.serial}` : `探测失败：${json.error || '未连接'}`);
+            } catch (err) {
+              setPhoneProbe({ ok: false, error: String(err?.message || err) });
+            } finally { setSaving(false); }
+          };
+          const runPhoneObserve = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'observe', screenshot: true }),
+              });
+              const json = await res.json();
+              setPhoneSnap(json);
+              setMsg(json.ok ? `已抓取屏幕 · ${json.elements_count || 0} 个界面元素` : `抓取失败：${json.reason || json.error || '未知错误'}`);
+              loadData();
+            } catch (err) {
+              setMsg('抓取屏幕失败：' + String(err?.message || err));
+            } finally { setSaving(false); }
+          };
+          const recentPhone = data?.phone_status?.recent_actions || [];
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                h('strong', null, '本地 ADB 手机操控'),
+                badge(form.phoneEnabled ? '已启用 · 仅主人私聊' : '未启用', form.phoneEnabled ? theme.ok : theme.sub)
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
+                checkRow('启用本地 ADB 手机操控', 'phoneEnabled'),
+                checkRow('常驻挂载工具 · 关闭则按关键词触发防稀释', 'phoneAlwaysMount'),
+                checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive'),
+                field('每分钟最大操作次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 120, value: form.phoneMaxActionsPerMin, onChange: e => patchForm('phoneMaxActionsPerMin', e.target.value) })),
+                field('ADB 可执行文件路径', h('input', { style: inputStyle, value: form.phoneAdbPath, onChange: e => patchForm('phoneAdbPath', e.target.value), placeholder: 'adb' })),
+                field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '127.0.0.1:5555' })),
+                field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mm, tv.danmaku.bili' })),
+                field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存手机操控配置'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneProbe }, '探测本地 ADB 连接'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/phone/action', { action: 'wake' }, '唤醒屏幕') }, '亮屏唤醒'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneObserve }, '抓取当前屏幕预览')
+              ),
+              phoneProbe && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
+                phoneProbe.ok
+                  ? `已连接 ${phoneProbe.serial} · 分辨率 ${phoneProbe.screen?.width}×${phoneProbe.screen?.height} · 电源 ${phoneProbe.wakefulness} · 前台 ${phoneProbe.foreground}`
+                  : `未连接：${phoneProbe.error || '请确认本地 ADB 服务已开启'}`
+              )
+            ),
+            phoneSnap && phoneSnap.ok && h('div', { style: cardStyle },
+              h('strong', null, `屏幕实况 · ${phoneSnap.foreground || '当前界面'}`),
+              h('div', { style: { ...gridCols('240px 1fr'), marginTop: 10, alignItems: 'start' } },
+                phoneSnap.screenshot_data_url
+                  ? h('img', { src: phoneSnap.screenshot_data_url, alt: '手机截屏', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } })
+                  : h('div', { style: { fontSize: 12, color: theme.sub } }, '未获取到截屏图像'),
+                h('div', { style: { maxHeight: 360, overflowY: 'auto', fontSize: 12, lineHeight: 1.7, color: theme.text } },
+                  (phoneSnap.elements || []).length
+                    ? phoneSnap.elements.map((el, i) => h('div', { key: i, style: { padding: '2px 0', borderBottom: '1px solid ' + theme.border } }, el))
+                    : h('div', { style: { color: theme.sub } }, phoneSnap.ui_error || '未解析到可交互元素')
+                )
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('strong', null, '最近手机操控记录'),
+              ...recentPhone.map((a, idx) => h('div', { key: idx, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                badge(a.action, a.ok ? theme.ok : theme.warn), ' ',
+                h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.at)), ' ',
+                a.detail || ''
+              )),
+              !recentPhone.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无手机操控记录。')
             )
           );
         }

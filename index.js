@@ -11,6 +11,7 @@ import { DshCompanionBridge } from './lib/dsh-bridge.mjs'
 import { TiebaReader } from './lib/tieba-reader.mjs'
 import { StickerEngine } from './lib/sticker-engine.mjs'
 import { TtsEngine } from './lib/tts-engine.mjs'
+import { PhoneController } from './lib/phone-controller.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
 
 export const name = 'dafeiyu-companion'
@@ -41,6 +42,7 @@ export async function apply(ctx, config = {}) {
   const tieba = new TiebaReader({ store })
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
+  const phoneController = new PhoneController({ store, logger })
   let pipeline = null
 
   bridge = new DshCompanionBridge({
@@ -51,6 +53,7 @@ export async function apply(ctx, config = {}) {
     tieba,
     stickerEngine,
     ttsEngine,
+    phoneController,
     onebot,
     onManualStickerSent: (type, id) => pipeline?.noteManualStickerSent?.(type, id),
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
@@ -101,7 +104,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, tieba, stickerEngine, ttsEngine, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
@@ -118,6 +121,7 @@ export async function apply(ctx, config = {}) {
     closed = true
     clearInterval(lifeTimer)
     proactive.stop()
+    pipeline.dispose()
     onebot.stop()
     admin.dispose()
     await bridge.dispose()

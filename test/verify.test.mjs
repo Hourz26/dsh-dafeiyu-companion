@@ -15,6 +15,7 @@ import { TtsEngine, cleanTextForTts } from '../lib/tts-engine.mjs'
 import { PrivateChatPipeline, smartSegmentText, sanitizeOutgoingText, applyReplacementRules, computeSegmentDelayMs } from '../lib/chat-pipeline.mjs'
 import { ProactiveEngine } from '../lib/proactive.mjs'
 import { DshCompanionBridge, extractAssistantText, selectCompanionSessionTools } from '../lib/dsh-bridge.mjs'
+import { PhoneController, parseUiHierarchyXml } from '../lib/phone-controller.mjs'
 import { createAdminApi } from '../lib/admin-api.mjs'
 import { DEFAULT_COMPACTION_SETTINGS, sanitizeCompactionSettings } from '../lib/compaction-config.mjs'
 import { buildCompactionTranscript, buildSummaryPrompt, isDafeiyuCompanionSession, selectCompactRange } from '../lib/compaction.mjs'
@@ -207,6 +208,8 @@ test('DSH bridge scope isolation & admin API snapshot', async () => {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'tieba 平时不挂载防稀释')
       } else if (t.def.name === 'dafeiyu_qq_social') {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'qq_social 平时不挂载防稀释')
+      } else if (t.def.name === 'dafeiyu_phone') {
+        assert.equal(t.opts.when({ agent: ourAgent }), false, 'phone 未启用且没有控制器时默认不挂载')
       } else {
         assert.equal(t.opts.when({ agent: ourAgent }), true)
       }
@@ -1863,6 +1866,110 @@ test('Tieba per-thread auto-reply cap counts top-level replies with empty post_i
     assert.equal(store.countRecentTiebaInboxRepliesInThread('11315218591', 24), 2, '空 post_id 的主楼新回帖也必须计入同帖上限')
     store.close()
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Phone control: tool registration and owner-private on-demand gating', async () => {
+  const dir = makeTempDir()
+  let store = null
+  let bridge = null
+  try {
+    store = new DafeiyuStore(dir)
+    store.updateSettings({ onebot: { owner_qq: '100000001' } })
+    const memoryEngine = new MemoryEngine({ store })
+    const registered = new Map()
+    const fakeCtx = {
+      systemPrompt: { section() {}, context() {} },
+      tools: { register(spec, opts) { registered.set(spec.name, { spec, when: opts.when }) } },
+      on() {},
+    }
+    const calls = []
+    const fakePhoneController = {
+      async executeAction(args) { calls.push(args); return { ok: true, action: args.action } },
+    }
+    bridge = new DshCompanionBridge({ ctx: fakeCtx, store, life: new LifeEngine({ store }), memoryEngine, phoneController: fakePhoneController })
+    bridge.install()
+    const tool = registered.get('dafeiyu_phone')
+    assert.ok(tool, 'dafeiyu_phone 必须在 install 时注册，而不是藏在 runGroupTurn 的不可达代码里')
+    const owner = { session: { id: 'dafeiyu-qq-private-100000001' } }
+    const stranger = { session: { id: 'dafeiyu-qq-private-222222222' } }
+    const group = { session: { id: 'dafeiyu-qq-group-88888888' } }
+
+    assert.equal(store.getSettings().phone.enabled, false, '手机操控默认关闭')
+    memoryEngine.rememberLastQuery('100000001', '帮我打开微信')
+    assert.equal(tool.when({ agent: owner }), false, '功能开关关闭时不挂载')
+    store.updateSettings({ phone: { enabled: true } })
+    assert.equal(tool.when({ agent: owner }), true, '主人私聊命中手机/应用关键词时按需挂载')
+    assert.equal(tool.when({ agent: stranger }), false, '非主人私聊绝不挂载')
+    assert.equal(tool.when({ agent: group }), false, '群聊绝不挂载')
+    memoryEngine.rememberLastQuery('100000001', '晚上吃啥呀')
+    assert.equal(tool.when({ agent: owner }), false, '普通闲聊不挂载以防人格稀释')
+    store.updateSettings({ phone: { always_mount: true } })
+    assert.equal(tool.when({ agent: owner }), true, '常驻开关开启后主人私聊始终挂载')
+    const result = await tool.spec.execute({ action: 'wake' }, { agent: owner })
+    assert.equal(result.ok, true)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].action, 'wake')
+  } finally {
+    try { await bridge?.dispose() } catch {}
+    try { store?.close() } catch {}
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('PhoneController: disabled by default, safety blocks, argv wiring and rate limit', async () => {
+  const dir = makeTempDir()
+  let store = null
+  try {
+    store = new DafeiyuStore(dir)
+    let now = 100000
+    const calls = []
+    const fakeExec = async (file, args, opts) => {
+      calls.push({ file, args, timeout: opts?.timeout })
+      if (args[0] === 'devices') return { stdout: 'List of devices attached\n127.0.0.1:5555\tdevice\n', stderr: '' }
+      return { stdout: '', stderr: '' }
+    }
+    const phone = new PhoneController({ store, execFileFn: fakeExec, now: () => now, logger: { warn() {} } })
+
+    const off = await phone.executeAction({ action: 'wake' })
+    assert.equal(off.ok, false)
+    assert.match(off.reason, /未开启/)
+    assert.equal(calls.length, 0, '未开启时绝不能调用 adb')
+
+    store.updateSettings({ phone: { enabled: true, max_actions_per_minute: 5 } })
+    const sensitive = await phone.executeAction({ action: 'open_app', app: '支付宝' })
+    assert.equal(sensitive.ok, false)
+    assert.match(sensitive.reason, /敏感应用/)
+    assert.equal(calls.length, 0, '敏感应用在调用 adb 前即被拦截')
+
+    const opened = await phone.executeAction({ action: 'open_app', app: '微信' })
+    assert.equal(opened.ok, true)
+    assert.equal(opened.package, 'com.tencent.mm')
+    assert.ok(calls.some(c => c.file === 'adb' && c.args.includes('127.0.0.1:5555') && c.args.includes('monkey') && c.args.includes('-p') && c.args.includes('com.tencent.mm')))
+
+    const riskyTap = await phone.executeAction({ action: 'tap', x: 100, y: 200, text: '确认支付' })
+    assert.equal(riskyTap.ok, false)
+    assert.match(riskyTap.reason, /高风险/)
+    assert.ok(!calls.some(c => c.args.includes('tap')), '高风险点击不得下发到设备')
+
+    store.updateSettings({ phone: { max_actions_per_minute: 1 } })
+    now += 61000
+    const input = await phone.executeAction({ action: 'input_text', text: 'hello world' })
+    assert.equal(input.ok, true)
+    const inputCall = calls.find(c => c.args.includes('input'))
+    assert.deepEqual(inputCall.args.slice(-4), ['shell', 'input', 'text', 'hello%sworld'])
+    const limited = await phone.executeAction({ action: 'wake' })
+    assert.equal(limited.ok, false)
+    assert.match(limited.reason, /频率已达/)
+    assert.equal(phone.getStatusSummary().enabled, true)
+
+    const elements = parseUiHierarchyXml('<node text="微信" class="android.widget.Button" clickable="true" bounds="[0,0][100,200]" /><node text="" class="android.widget.EditText" bounds="[20,220][400,300]" />')
+    assert.equal(elements.length, 2)
+    assert.equal(elements[0].x, 50)
+    assert.equal(elements[1].editable, true)
+  } finally {
+    try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
   }
 })
