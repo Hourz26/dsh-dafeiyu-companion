@@ -12,6 +12,7 @@ import { TiebaReader } from './lib/tieba-reader.mjs'
 import { StickerEngine } from './lib/sticker-engine.mjs'
 import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
+import { VirtualDisplayManager } from './lib/phone-vdisplay.mjs'
 import { PhoneSubAgent } from './lib/phone-subagent.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
@@ -46,9 +47,11 @@ export async function apply(ctx, config = {}) {
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
+  const vdisplayManager = new VirtualDisplayManager({ store, logger })
   const phoneSubAgent = new PhoneSubAgent({
     store,
     phoneController,
+    vdisplayManager,
     logger,
     onTaskComplete: async task => {
       const targetQq = task.requesterQq || store.getSettings().onebot?.owner_qq || ''
@@ -227,6 +230,7 @@ export async function apply(ctx, config = {}) {
     ttsEngine,
     phoneController,
     phoneSubAgent,
+    vdisplayManager,
     onebot,
     onManualStickerSent: (type, id) => pipeline?.noteManualStickerSent?.(type, id),
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
@@ -279,7 +283,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, phoneSubAgent, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
@@ -300,6 +304,7 @@ export async function apply(ctx, config = {}) {
     onebot.stop()
     admin.dispose()
     await phoneSubAgent.dispose().catch(() => {})
+    await vdisplayManager.dispose().catch(() => {})
     await bridge.dispose()
     await memoryAdapter.close().catch(() => {})
     await learningAdapter.close().catch(() => {})
