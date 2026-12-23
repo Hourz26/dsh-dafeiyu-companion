@@ -1895,6 +1895,11 @@ window.__ModuleLoader__.load({
         ttsCooldown: 30,
         proactiveEnabled: true,
         morningEnabled: true,
+        goodnightEnabled: true,
+        groupGoodnightEnabled: true,
+        rhythmAdaptEnabled: true,
+        eveningQuotaReserve: 1,
+        maxUnansweredPrivate: 2,
         mealEnabled: true,
         annivEnabled: true,
         followupEnabled: true,
@@ -2126,6 +2131,11 @@ window.__ModuleLoader__.load({
             ttsCooldown: s.tts?.cooldown_seconds ?? 30,
             proactiveEnabled: s.proactive?.enabled !== false,
             morningEnabled: s.proactive?.morning_greeting_enabled !== false,
+            goodnightEnabled: s.proactive?.goodnight_enabled !== false,
+            groupGoodnightEnabled: s.proactive?.group_goodnight_enabled !== false,
+            rhythmAdaptEnabled: s.proactive?.rhythm_adapt_enabled !== false,
+            eveningQuotaReserve: s.proactive?.evening_quota_reserve ?? 1,
+            maxUnansweredPrivate: s.proactive?.max_unanswered_private ?? 2,
             mealEnabled: s.proactive?.meal_share_enabled !== false,
             annivEnabled: s.proactive?.anniversary_enabled !== false,
             followupEnabled: s.proactive?.followup_enabled !== false,
@@ -2323,6 +2333,11 @@ window.__ModuleLoader__.load({
         proactive: {
           enabled: form.proactiveEnabled,
           morning_greeting_enabled: form.morningEnabled,
+          goodnight_enabled: form.goodnightEnabled,
+          group_goodnight_enabled: form.groupGoodnightEnabled,
+          rhythm_adapt_enabled: form.rhythmAdaptEnabled,
+          evening_quota_reserve: Math.max(0, Math.min(2, Number(form.eveningQuotaReserve ?? 1))),
+          max_unanswered_private: Math.max(1, Math.min(5, Number(form.maxUnansweredPrivate) || 2)),
           meal_share_enabled: form.mealEnabled,
           anniversary_enabled: form.annivEnabled,
           followup_enabled: form.followupEnabled,
@@ -3117,12 +3132,27 @@ window.__ModuleLoader__.load({
         }
 
         if (curSub === 'proactive') {
+          const rh = data?.owner_rhythm || null;
           return h('div', null,
+            rh && h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('strong', null, '主人作息画像（近 14 天自动学习）'),
+                badge(rh.has_enough_data ? `已采样 ${rh.sample_days} 天 · ${rh.sample_messages} 条` : `样本积累中 (${rh.sample_days} 天)`, rh.has_enough_data ? theme.ok : theme.warn)
+              ),
+              h('div', { style: { ...gridCols('repeat(auto-fit, minmax(150px, 1fr))'), marginTop: 10 } },
+                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯上线 / 早安窗口'), h('strong', null, rh.typical_wake_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.morning_window ? `${rh.morning_window.start_text} ~ ${rh.morning_window.end_text}` : '')),
+                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯睡前 / 晚安窗口'), h('strong', null, rh.typical_sleep_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.goodnight_window ? `${rh.goodnight_window.start_text} ~ ${rh.goodnight_window.end_text}` : '')),
+                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '活跃高峰小时'), h('strong', null, (rh.peak_hours || []).length ? rh.peak_hours.map(hr => `${String(hr).padStart(2, '0')}点`).join(' · ') : '暂无'))
+              )
+            ),
             h('div', { style: cardStyle },
               h('strong', null, '主动联系策略'),
               h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
                 checkRow('启用主动联系引擎', 'proactiveEnabled'),
-                checkRow('早安问候', 'morningEnabled'),
+                checkRow('自适应主人作息时机', 'rhythmAdaptEnabled'),
+                checkRow('早安问候（贴合起床节奏）', 'morningEnabled'),
+                checkRow('私聊睡前主动道晚安', 'goodnightEnabled'),
+                checkRow('白名单活跃群睡前道晚安', 'groupGoodnightEnabled'),
                 checkRow('饭点分享', 'mealEnabled'),
                 checkRow('重要日期与纪念日提醒', 'annivEnabled'),
                 checkRow('未完话头跟进', 'followupEnabled'),
@@ -3133,11 +3163,14 @@ window.__ModuleLoader__.load({
               h('div', { style: gridCols('1fr 1fr 1fr') },
                 field('每日主动上限', h('input', { style: inputStyle, type: 'number', value: form.dailyLimit, onChange: e => patchForm('dailyLimit', e.target.value) })),
                 field('最小间隔 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.minInterval, onChange: e => patchForm('minInterval', e.target.value) })),
-                field('空闲判定 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.idleAfterMinutes, onChange: e => patchForm('idleAfterMinutes', e.target.value) }))
+                field('空闲判定 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.idleAfterMinutes, onChange: e => patchForm('idleAfterMinutes', e.target.value) })),
+                field('晚间预留额度（18点前保护）', h('input', { style: inputStyle, type: 'number', min: 0, max: 2, value: form.eveningQuotaReserve, onChange: e => patchForm('eveningQuotaReserve', e.target.value) })),
+                field('连续未回暂停空闲搭话', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.maxUnansweredPrivate, onChange: e => patchForm('maxUnansweredPrivate', e.target.value) }))
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
                 h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存主动配置'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估一次')
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估一次'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '测试群晚安')
               )
             )
           );

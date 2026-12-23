@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 
 import { DafeiyuStore, WORKSPACE_TITLE } from '../lib/store.mjs'
-import { LifeEngine, getCalendarInfo, assertSafePublicUrl } from '../lib/life.mjs'
+import { LifeEngine, getCalendarInfo, assertSafePublicUrl, analyzeUserRhythm } from '../lib/life.mjs'
 import { MemoryEngine } from '../lib/memory-engine.mjs'
 import { detectImageMediaType, extractOneBotMessage, OneBotClient } from '../lib/onebot.mjs'
 import { TiebaReader, extractTiebaThreadId, normalizeBarName, assertCleanTiebaBody, parseContentParts } from '../lib/tieba-reader.mjs'
@@ -2184,6 +2184,139 @@ test('PhoneController: observe and tap return strict lossless JSON without undef
     assert.equal(labelTap.ok, true)
     assert.equal(labelTap.label, '微信')
     assertLossless(labelTap, 'tap(element_index)')
+  } finally {
+    try { store?.close() } catch {}
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Proactive rhythm learning, adaptive morning/idle, private & group goodnight, [SILENCE] guard & evening quota reserve', async () => {
+  const dir = makeTempDir()
+  let store
+  try {
+    let fakeNow = new Date('2026-12-23T08:05:00+08:00').getTime()
+    store = new DafeiyuStore(dir, { now: () => fakeNow })
+    store.updateSettings({
+      enabled: true,
+      onebot: { enabled: true, owner_qq: '3351763568', group_enabled: true, allowed_group_qqs: ['601649385', '601649386'] },
+      life: { sleep_hour: 23, wake_hour: 8, quiet_start_hour: 1, quiet_end_hour: 8 },
+      proactive: {
+        enabled: true,
+        rhythm_adapt_enabled: true,
+        morning_greeting_enabled: true,
+        goodnight_enabled: true,
+        group_goodnight_enabled: true,
+        meal_share_enabled: false,
+        idle_enabled: true,
+        idle_chat_enabled: true,
+        idle_after_minutes: 30,
+        daily_limit: 2,
+        evening_quota_reserve: 1,
+        max_unanswered_private: 2,
+        min_interval_minutes: 60,
+      },
+      chat: { segment_gap_ms: 0, goodnight_silence_enabled: true },
+    })
+
+    // 1. 灌入主人近 4 天真实晚睡晚起作息（约 10:00 起床，23:45~次日00:20 入睡）
+    const samples = [
+      '2026-12-19T10:10:00+08:00', '2026-12-19T14:20:00+08:00', '2026-12-19T23:40:00+08:00', '2026-12-20T00:20:00+08:00',
+      '2026-12-20T09:50:00+08:00', '2026-12-20T15:10:00+08:00', '2026-12-20T23:50:00+08:00',
+      '2026-12-21T10:20:00+08:00', '2026-12-21T22:30:00+08:00', '2026-12-21T23:35:00+08:00',
+      '2026-12-22T09:40:00+08:00', '2026-12-22T15:00:00+08:00', '2026-12-22T23:45:00+08:00',
+    ]
+    for (const iso of samples) {
+      const prev = fakeNow
+      fakeNow = new Date(iso).getTime()
+      store.appendTimeline({ target_qq: '3351763568', role: 'user', content: '日常聊天' })
+      fakeNow = prev
+    }
+
+    const life = new LifeEngine({ store, now: () => fakeNow })
+    const rh = life.getOwnerRhythm('3351763568')
+    assert.equal(rh.has_enough_data, true)
+    assert.ok(rh.typical_wake_min >= 570 && rh.typical_wake_min <= 630, `起床中位数应在 09:30~10:30 左右，实际=${rh.typical_wake_text}`)
+    assert.ok(rh.typical_sleep_min >= 1400, `入睡中位数应受次日00:20折叠影响在 23:20 之后，实际=${rh.typical_sleep_text}`)
+    assert.equal(rh.isOwnerSleepBand(8 * 60 + 5), true, '08:05 对 10:00 才起的主人来说仍在睡眠带内')
+    assert.ok(rh.morning_window.start_min >= 540, `自适应早安不应 08:01 就机械轰炸，实际=${rh.morning_window.start_text}`)
+
+    const sentPrivate = []
+    const sentGroup = []
+    const privateNoted = []
+    let nextModelReply = '早安主人，太阳晒屁股啦'
+    const fakeOnebot = {
+      connected: true,
+      async sendPrivateText(uid, text) { sentPrivate.push({ uid, text }); return { message_id: `pm-${sentPrivate.length}` } },
+      async sendGroupText(gid, text) { sentGroup.push({ gid, text }); return { message_id: `gm-${sentGroup.length}` } },
+    }
+    const proactive = new ProactiveEngine({
+      store,
+      life,
+      onebot: fakeOnebot,
+      now: () => fakeNow,
+      sendToModel: async () => nextModelReply,
+      sendGroupToModel: async () => '困死啦先溜去睡咯，大家晚安捏',
+      onPrivateProactiveSent: (qq, text, kind) => privateNoted.push({ qq, text, kind }),
+    })
+    proactive.lastUserActiveAt = fakeNow - 120 * 60000
+
+    // 2. 08:05 处于主人睡眠带，不会发早安也不会发空闲搭话
+    const rEarly = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rEarly.sent, false, '08:05 应顺应主人晚起作息，不机械早安打扰')
+
+    // 3. 推进到自适应早安窗口内 -> 正常发出早安
+    fakeNow = new Date('2026-12-23T00:00:00+08:00').getTime() + (rh.morning_window.start_min + 5) * 60000
+    const rMorning = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rMorning.sent, true)
+    assert.equal(rMorning.kind, 'morning')
+    assert.equal(sentPrivate.length, 1)
+
+    // 4. 下午 14:30：daily_limit=2 且 evening_quota_reserve=1，白天已用 1 条（早安），应为晚间预留剩余 1 条额度，不发白天 idle_chat
+    fakeNow = new Date('2026-12-23T14:30:00+08:00').getTime()
+    proactive.lastUserActiveAt = fakeNow - 90 * 60000
+    const rReserve = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rReserve.sent, false, '18点前应为晚间黄金时段预留主动额度')
+
+    // 5. 晚上 20:30 释放晚间额度，测试 [SILENCE] 拦截：模型返回 [SILENCE] 时绝不把字面量发给主人
+    fakeNow = new Date('2026-12-23T20:30:00+08:00').getTime()
+    nextModelReply = '[SILENCE]'
+    const rSilence = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rSilence.sent, false)
+    assert.equal(sentPrivate.length, 1, '[SILENCE] 绝不能被当成真实消息发到 QQ')
+
+    // 6. 推进到自适应睡前晚安窗口：即使此时已超过 23:00（大肥鱼到点切 sleeping）且白天额度已满，私聊睡前晚安仍应顺利发出并置为 sleeping
+    fakeNow = new Date('2026-12-23T00:00:00+08:00').getTime() + (rh.goodnight_window.start_min + 5) * 60000
+    proactive.lastUserActiveAt = fakeNow - 20 * 60000
+    life.tickLifeState()
+    nextModelReply = '困啦我先钻被窝咯，主人也别熬太晚，晚安喵'
+    const rGn = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rGn.sent, true)
+    assert.equal(rGn.kind, 'goodnight')
+    assert.equal(store.getLifeState().sleep_stage, 'sleeping', '发完私聊睡前晚安后应自然进入睡眠状态')
+    assert.equal(privateNoted.at(-1)?.kind, 'goodnight', '应同步通知 chat-pipeline 以启用晚安收尾沉默')
+
+    // 再次评估：今晚已道过晚安，绝不重复发送
+    fakeNow += 10 * 60000
+    const rGnDup = await proactive.evaluateOnce({ manual: false })
+    assert.equal(rGnDup.sent, false)
+
+    // 7. 群聊睡前晚安：601649385 今天有群友聊过天 -> 发晚安；601649386 今天没人说话 -> 不打扰死群；且绝不占用私聊配额
+    const privCountBefore = store.countProactiveToday('2026-12-23')
+    store.appendGroupPublicEvent({ group_id: '601649385', speaker: '群友甲', text: '晚上吃火锅真香' })
+    const rGrpGn = await proactive.evaluateGroupGoodnightOnce({ manual: false })
+    assert.equal(rGrpGn.sent, true)
+    assert.equal(rGrpGn.kind, 'group_goodnight')
+    assert.equal(rGrpGn.group_id, '601649385')
+    assert.equal(sentGroup.length, 1)
+    assert.equal(store.countProactiveToday('2026-12-23'), privCountBefore, '群聊睡前晚安绝不占用私聊主动配额')
+
+    // 再次评估群晚安：601649385 今晚已道过晚安，601649386 今日无人聊 -> 跳过
+    const rGrpGn2 = await proactive.evaluateGroupGoodnightOnce({ manual: false })
+    assert.equal(rGrpGn2.sent, false)
+
+    // 验证次日凌晨 00:15 若无历史数据也能安全分析
+    const emptyRh = analyzeUserRhythm([], { now: fakeNow, settings: store.getSettings() })
+    assert.equal(emptyRh.has_enough_data, false)
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })

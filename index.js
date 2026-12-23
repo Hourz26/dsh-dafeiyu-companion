@@ -259,6 +259,7 @@ export async function apply(ctx, config = {}) {
     sendToModel,
     sendGroupToModel,
     onGroupWarmSent: (gid, msgIds, text, startedAt) => pipeline?.noteGroupWarmSent?.(gid, msgIds, text, startedAt),
+    onPrivateProactiveSent: (qq, text) => pipeline?.noteAssistantPrivateMessage?.(qq, text),
     getManualVoiceSince: (type, id, sinceTs) => pipeline?.getManualVoiceSince?.(type, id, sinceTs) || null,
     maybeSendAutoVoice: opts => pipeline ? pipeline.maybeSendAutoVoice(opts) : Promise.resolve({ sent: false }),
     maybeSendAutoSticker: opts => pipeline ? pipeline.maybeSendAutoSticker(opts) : Promise.resolve({ sent: false }),
