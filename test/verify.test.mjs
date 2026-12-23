@@ -19,6 +19,7 @@ import { PhoneController, parseUiHierarchyXml } from '../lib/phone-controller.mj
 import { createAdminApi } from '../lib/admin-api.mjs'
 import { DEFAULT_COMPACTION_SETTINGS, sanitizeCompactionSettings } from '../lib/compaction-config.mjs'
 import { buildCompactionTranscript, buildSummaryPrompt, isDafeiyuCompanionSession, selectCompactRange } from '../lib/compaction.mjs'
+import { analyzeReplyQuality, NATURAL_CANDIDATE_PERSONA } from '../lib/persona-lab.mjs'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'dafeiyu-test-'))
@@ -2317,6 +2318,114 @@ test('Proactive rhythm learning, adaptive morning/idle, private & group goodnigh
     // 验证次日凌晨 00:15 若无历史数据也能安全分析
     const emptyRh = analyzeUserRhythm([], { now: fakeNow, settings: store.getSettings() })
     assert.equal(emptyRh.has_enough_data, false)
+  } finally {
+    try { store?.close() } catch {}
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B eval & snapshot backup/restore', async () => {
+  const dir = makeTempDir()
+  let store
+  try {
+    store = new DafeiyuStore(dir)
+    store.updateSettings({
+      onebot: { owner_qq: '3351763568' },
+      role_name: '小鲸鱼',
+    })
+    const life = new LifeEngine({ store })
+    const memEngine = new MemoryEngine({ store, delegateLearning: true })
+
+    // 1. 纯规则自然度诊断：真人短句高分 vs AI 套话+动作戏低分
+    const good = analyzeReplyQuality('咋了呀‹split›干啥了这么累')
+    assert.ok(good.score >= 90, `自然短句应高分，实际=${good.score}`)
+    assert.equal(good.segment_count, 2)
+    assert.equal(good.banned_hits.length, 0)
+
+    const bad = analyzeReplyQuality('（轻轻抱住你）我懂你，你已经很努力了，我接住了你的情绪。**总结如下**：1. 早点睡。😊')
+    assert.ok(bad.score < 50, `AI套话+动作戏+Markdown 应低分，实际=${bad.score}`)
+    assert.ok(bad.banned_hits.length >= 2)
+    assert.ok(bad.format_hits.includes('含Markdown排版'))
+    assert.ok(bad.format_hits.includes('含括号/星号动作戏'))
+
+    // 2. 完整 Prompt 透视 + 沙盒对话 + A/B 评测（使用模拟 DSH llm.stream，绝不污染 timeline）
+    const fakeCtx = {
+      get: key => {
+        if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'mock', model: 'mock-chat' }) }
+        if (key === 'llm') {
+          return {
+            async *stream(req) {
+              const isCandidate = String(req.system || '').includes('像手机上随手发 QQ')
+              const text = isCandidate
+                ? '咋了呀‹split›干啥了这么累捏'
+                : '我懂你，你已经很努力了，先抱抱你。早点休息哦。😊'
+              yield { type: 'text-delta', text }
+            },
+          }
+        }
+        return undefined
+      },
+    }
+    const bridge = new DshCompanionBridge({ ctx: fakeCtx, store, life, memoryEngine: memEngine })
+    const api = createAdminApi({
+      store,
+      life,
+      memoryEngine: memEngine,
+      onebot: { status: () => ({ connected: false }) },
+      proactive: {},
+      bridge,
+    })
+
+    const invoke = async (method, path, body = null) => {
+      let status = 200
+      let payload = null
+      await api.handle(
+        { method, url: `/api/dafeiyu/v1${path}`, body: body ? JSON.stringify(body) : '', socket: { remoteAddress: '127.0.0.1' }, headers: {} },
+        { writeHead: st => { status = st }, end: s => { payload = JSON.parse(s) }, writableEnded: false }
+      )
+      return { status, body: payload }
+    }
+
+    const meta = await invoke('GET', '/persona-lab/meta')
+    assert.equal(meta.status, 200)
+    assert.ok(meta.body.scenarios.length >= 8)
+    assert.ok(meta.body.candidate_template.includes('像手机上随手发 QQ'))
+
+    const preview = await invoke('POST', '/persona-lab/preview', { persona: NATURAL_CANDIDATE_PERSONA, scene: 'private', query: '今天好累' })
+    assert.equal(preview.status, 200)
+    assert.ok(preview.body.full_system_prompt.includes('像手机上随手发 QQ'))
+    assert.ok(preview.body.dynamic_chars > 20)
+
+    const chatRes = await invoke('POST', '/persona-lab/chat', {
+      persona: NATURAL_CANDIDATE_PERSONA,
+      scene: 'private',
+      messages: [{ role: 'user', text: '今天好累啊' }],
+    })
+    assert.equal(chatRes.status, 200)
+    assert.equal(chatRes.body.ok, true)
+    assert.equal(chatRes.body.segments.length, 2)
+    assert.ok(chatRes.body.metrics.score >= 90)
+    assert.equal(store.recentTimeline('3351763568', 10).length, 0, '沙盒试聊绝不能写入真实私聊时间线')
+
+    const abRes = await invoke('POST', '/persona-lab/eval', {
+      persona_a: store.getSettings().persona,
+      persona_b: NATURAL_CANDIDATE_PERSONA,
+      scenarios: [{ id: 's1', tag: '累了吐槽', scene: 'private', text: '今天好累' }],
+    })
+    assert.equal(abRes.status, 200)
+    assert.equal(abRes.body.count, 1)
+    assert.ok(abRes.body.summary_b.avg_score > abRes.body.summary_a.avg_score, '候选自然模板 B 得分应高于 AI 套话回复 A')
+
+    // 3. 应用草稿自动备份 + 一键回滚
+    const oldPersona = store.getSettings().persona
+    const applyRes = await invoke('POST', '/persona-lab/apply', { persona: NATURAL_CANDIDATE_PERSONA })
+    assert.equal(applyRes.status, 200)
+    assert.equal(store.getSettings().persona, NATURAL_CANDIDATE_PERSONA)
+    assert.equal(applyRes.body.backups.length, 1)
+
+    const restoreRes = await invoke('POST', '/persona-lab/restore', { id: applyRes.body.backup.id })
+    assert.equal(restoreRes.status, 200)
+    assert.equal(store.getSettings().persona, oldPersona, '恢复快照后应完整还原旧人设')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
