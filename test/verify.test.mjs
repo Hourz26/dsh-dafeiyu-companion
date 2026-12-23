@@ -1623,6 +1623,44 @@ test('Proactive group warming: idle check, unanswered air-guard breaker, cooldow
     assert.equal(rNextDay.group_id, '200000002')
     assert.equal(store.countGroupWarmToday('200000002'), 1)
 
+    // 6. 夜间睡眠时段即使刚被主人私聊叫醒（sleep_stage='awake'），也不得主动暖群；且公开群聊动态上下文与暖群提示不得泄露私聊吵醒状态，并必须带时间戳
+    fakeNow = new Date('2026-12-20T23:36:00+08:00').getTime()
+    store.updateLifeState({
+      sleep_stage: 'awake',
+      last_wake_at: fakeNow - 10 * 60000,
+      current_activity: '睡梦中被主人消息吵醒，迷迷糊糊揉眼睛',
+    })
+    assert.ok(life.buildDynamicContext('100000001').includes('睡梦中被主人消息吵醒'), '私聊动态上下文应保留被主人叫醒状态')
+    assert.ok(!life.buildDynamicContext('').includes('主人'), '群聊公开动态上下文绝不能泄露被主人叫醒状态')
+    assert.ok(!life.buildDynamicContext('').includes('吵醒'), '群聊公开动态上下文绝不能泄露私聊吵醒状态')
+
+    const rNightBlock = await proactive.evaluateGroupWarmOnce({ manual: false })
+    assert.equal(rNightBlock.sent, false, '夜间睡眠时段即使被主人私聊叫醒，也不应主动暖群')
+    assert.match(rNightBlock.reason, /睡眠时段/)
+
+    // 手动触发暖群时检查：带时间戳（如 "小时前" / HH:MM）且不含私聊吵醒词
+    let capturedPrompt = ''
+    let capturedRecent = ''
+    const proactiveInspect = new ProactiveEngine({
+      store,
+      life,
+      onebot: fakeOnebot,
+      sendToModel: async () => '',
+      sendGroupToModel: async ({ text, recentContext }) => {
+        capturedPrompt = text
+        capturedRecent = recentContext
+        return '大家晚上好呀'
+      },
+      now: () => fakeNow,
+    })
+    fakeNow -= 2 * 3600000
+    store.appendGroupPublicEvent({ group_id: '200000002', speaker: '群友C', text: '平安夜六条' })
+    fakeNow += 2 * 3600000
+    const rInspect = await proactiveInspect.evaluateGroupWarmOnce({ manual: true, groupId: '200000002' })
+    assert.equal(rInspect.sent, true)
+    assert.ok(!capturedPrompt.includes('睡梦中被主人消息吵醒'), '暖群提示词绝不能注入私聊被吵醒状态')
+    assert.match(capturedRecent, /\[21:36 · 2小时前\] 群友C：平安夜六条/, '群内历史上下文必须带北京时间与相对时差')
+
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
