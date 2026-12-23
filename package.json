@@ -1,7 +1,7 @@
 {
   "name": "dsh-dafeiyu-companion",
   "displayName": "大肥鱼陪伴",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "大肥鱼陪伴：独立接管 QQ 私聊的拟人化生活状态、日程、主动联系与环境感知插件",
