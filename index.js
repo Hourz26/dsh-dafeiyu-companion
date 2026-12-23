@@ -39,7 +39,7 @@ export async function apply(ctx, config = {}) {
     syncQqStatus: payload => onebot.connected ? onebot.setDiyOnlineStatus(payload) : Promise.resolve(),
     syncQqSignature: text => onebot.connected ? onebot.setSelfLongNick(text) : Promise.resolve(),
   })
-  const memoryEngine = new MemoryEngine({ store, llmCall })
+  const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true })
   const tieba = new TiebaReader({ store })
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
@@ -74,6 +74,20 @@ export async function apply(ctx, config = {}) {
     logger,
     enableTimers: true,
   })
+  memoryEngine.onCoreMemoryUpsert = async ({ target_qq, item }) => {
+    if (!item?.label || !item?.content) return
+    await memoryAdapter.engine.upsertMemory({
+      layer: 'pinned',
+      memoryType: 'core_rule',
+      personaId: 'default',
+      channel: 'qq',
+      sessionId: 'global',
+      userId: target_qq ? `qq:${target_qq}` : null,
+      content: `${item.label}：${item.content}`,
+      importance: 1.0,
+      isLocked: true,
+    })
+  }
   try {
     const ownerQq = initSettings.onebot?.owner_qq || ''
     const legacyCore = store.listCoreMemory(ownerQq).map(c => ({
