@@ -1100,11 +1100,32 @@ window.__ModuleLoader__.load({
         }
       }, [memKindFilter, memSearch, memPageSize]);
 
+      const memWbRef = React.useRef(null);
       React.useEffect(() => {
         if (mod === 'persona' && (subMap.persona || 'core') === 'memory') {
           loadMemoriesPage({ kind: memKindFilter, q: memSearch, page: 1, pageSize: memPageSize });
         }
       }, [mod, subMap.persona, memKindFilter, memPageSize]);
+
+      React.useEffect(() => {
+        if (mod !== 'persona' || (subMap.persona || 'core') !== 'memory') return;
+        const el = memWbRef.current;
+        if (!el) return;
+        let cancelled = false;
+        import('/api/memory/workbench.js')
+          .then(m => {
+            if (cancelled || !memWbRef.current) return;
+            if (typeof m?.mountMemoryWorkbench === 'function') {
+              m.mountMemoryWorkbench(memWbRef.current, { apiBase: '/api/memory', personaId: 'default' });
+            }
+          })
+          .catch(err => {
+            if (!cancelled && memWbRef.current) {
+              memWbRef.current.innerHTML = `<div style="font-size:12px;opacity:.7;padding:8px">五阶段记忆工作台加载失败：${String(err?.message || err)}</div>`;
+            }
+          });
+        return () => { cancelled = true; };
+      }, [mod, subMap.persona]);
 
       const loadQqCustomFaces = async () => {
         setSaving(true);
@@ -2061,6 +2082,7 @@ window.__ModuleLoader__.load({
         };
 
         return h('div', null,
+          h('div', { ref: memWbRef, style: { marginBottom: 14 } }),
           h('div', { style: cardStyle },
             h('strong', null, '常驻核心记忆'),
             ...(data?.core_memory || []).map(c => h('div', { key: c.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: '1px solid ' + theme.border, fontSize: 13 } },

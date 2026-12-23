@@ -13,6 +13,7 @@ import { StickerEngine } from './lib/sticker-engine.mjs'
 import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
+import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 
 export const name = 'dafeiyu-companion'
 export const inject = ['systemPrompt', 'tools', 'agents', 'sessions', 'agentDefaultModel', 'sessionPersistence', 'attachments', 'llm']
@@ -43,6 +44,55 @@ export async function apply(ctx, config = {}) {
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
+
+  // 独立五阶段记忆引擎（向量 + 图谱 + 生命周期衰减 + 混合召回 + 诊断）
+  const initSettings = store.getSettings()
+  const embBase = String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
+  const embKey = String(initSettings.stickers?.embedding_api_key || 'workbuddy-local')
+  const embModel = String(initSettings.stickers?.embedding_model || 'bge-m3')
+  const memoryAdapter = createCompanionMemoryAdapter({
+    dbPath: join(dataDir, 'memory-engine.sqlite'),
+    config: {
+      enabled: initSettings.memory?.enabled !== false,
+      scopeMode: 'session',
+      summaryFrequency: 'standard',
+      idleFlushMinutes: 15,
+      embeddingProvider: {
+        baseUrl: embBase,
+        apiKey: embKey,
+        model: embModel,
+        timeoutMs: 12000,
+      },
+      summaryProvider: {
+        baseUrl: String(initSettings.memory?.summary_api_base || embBase).replace(/\/+$/, ''),
+        apiKey: String(initSettings.memory?.summary_api_key || embKey),
+        model: String(initSettings.memory?.summary_model || 'hy4flash-free'),
+        useJsonMode: false,
+        timeoutMs: 60000,
+      },
+    },
+    logger,
+    enableTimers: true,
+  })
+  try {
+    const ownerQq = initSettings.onebot?.owner_qq || ''
+    const legacyCore = store.listCoreMemory(ownerQq).map(c => ({
+      personaId: 'default',
+      sessionId: 'global',
+      userId: ownerQq ? `qq:${ownerQq}` : null,
+      content: `${c.label}：${c.content}`,
+      memoryType: 'core_rule',
+    }))
+    if (legacyCore.length) {
+      const mig = memoryAdapter.migrateLegacyMemories(legacyCore, 'default')
+      if (mig.imported > 0) {
+        logger.info?.(`[大肥鱼陪伴] 已迁移 ${mig.imported} 条旧核心记忆至五阶段记忆引擎 pinned 层`)
+      }
+    }
+  } catch (err) {
+    logger.warn?.('[大肥鱼陪伴] 旧核心记忆迁移跳过:', err?.message || err)
+  }
+
   let pipeline = null
 
   bridge = new DshCompanionBridge({
@@ -50,6 +100,7 @@ export async function apply(ctx, config = {}) {
     store,
     life,
     memoryEngine,
+    memoryAdapter,
     tieba,
     stickerEngine,
     ttsEngine,
@@ -92,6 +143,7 @@ export async function apply(ctx, config = {}) {
     store,
     life,
     memoryEngine,
+    memoryAdapter,
     onebot,
     tieba,
     stickerEngine,
@@ -104,7 +156,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
@@ -125,6 +177,7 @@ export async function apply(ctx, config = {}) {
     onebot.stop()
     admin.dispose()
     await bridge.dispose()
+    await memoryAdapter.close().catch(() => {})
     store.close()
   }
 }
