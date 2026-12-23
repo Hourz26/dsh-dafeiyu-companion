@@ -210,6 +210,10 @@ public class DafeiyuVDisplay {
           String text = new String(Base64.decode(b64, Base64.DEFAULT), "UTF-8");
           return cmdText(text);
         }
+        case "keepoff": {
+          boolean ok = !keepPhysicalOff || applyPhysicalScreenOff();
+          return "{\"ok\":true,\"physicalScreenOff\":" + (keepPhysicalOff && ok) + "}";
+        }
         case "destroy": {
           cleanup();
           return "{\"ok\":true}";
@@ -292,10 +296,11 @@ public class DafeiyuVDisplay {
     String wakeInfo = wakeVirtualDisplayGroup(displayId);
     boolean physOffApplied = false;
     if (keepPhysicalOff) {
-      physOffApplied = applyPhysicalScreenOff();
-      // DisplayPowerController 异步完成唤醒过渡后再次确保物理 OLED 面板处于 OFF
-      Thread.sleep(160);
-      physOffApplied = applyPhysicalScreenOff() || physOffApplied;
+      // 在 DisplayPowerController 唤醒过渡窗口内高频压制物理 Display 0，防止背光闪亮
+      for (int i = 0; i < 15; i++) {
+        physOffApplied = applyPhysicalScreenOff() || physOffApplied;
+        Thread.sleep(20);
+      }
     }
     int dispState = virtualDisplay.getDisplay().getState();
 
