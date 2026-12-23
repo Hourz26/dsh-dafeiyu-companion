@@ -5,7 +5,7 @@ import { DafeiyuStore } from './lib/store.mjs'
 import { LifeEngine } from './lib/life.mjs'
 import { MemoryEngine } from './lib/memory-engine.mjs'
 import { OneBotClient } from './lib/onebot.mjs'
-import { PrivateChatPipeline } from './lib/chat-pipeline.mjs'
+import { PrivateChatPipeline, applyReplacementRules, smartSegmentText, computeSegmentDelayMs } from './lib/chat-pipeline.mjs'
 import { ProactiveEngine } from './lib/proactive.mjs'
 import { DshCompanionBridge } from './lib/dsh-bridge.mjs'
 import { TiebaReader } from './lib/tieba-reader.mjs'
@@ -52,17 +52,78 @@ export async function apply(ctx, config = {}) {
     logger,
     onTaskComplete: async task => {
       const targetQq = task.requesterQq || store.getSettings().onebot?.owner_qq || ''
+      if (!targetQq) return
+      const settings = store.getSettings()
       const statusLabel = task.status === 'completed' ? '已完成' : task.status === 'cancelled' ? '已取消' : '未完成'
-      const text = `【后台手机任务${statusLabel}】${task.goal}\n${task.summary || task.error || ''}（共 ${task.step} 步）`.trim()
-      if (targetQq) {
-        try { store.appendTimeline({ target_qq: targetQq, role: 'assistant', content: text }) } catch {}
-        if (onebot.connected) {
-          await onebot.sendPrivateText(targetQq, text).catch(() => {})
-          if (task.sendFinalScreenshot && task.finalImageBase64) {
-            await onebot.sendPrivateImage(targetQq, Buffer.from(task.finalImageBase64, 'base64')).catch(() => {})
+      const stepsBrief = (task.steps || [])
+        .slice(-6)
+        .map(s => `#${s.step} ${s.action}: ${s.detail}`)
+        .join('；')
+      const fallbackText = `【后台手机任务${statusLabel}】${task.goal}\n${task.summary || task.error || ''}（共 ${task.step} 步）`.trim()
+
+      let spokenText = ''
+      if (bridge && task.status !== 'cancelled') {
+        const callbackPrompt = [
+          '【系统回调 · 后台手机子Agent任务已结束（请直接用你平时跟主人聊天的自然口吻把结果告诉主人，不要复述系统回调格式，也不要重复再次派单）】',
+          `- 任务ID：${task.id}`,
+          `- 任务目标：${task.goal}`,
+          `- 执行状态：${statusLabel}（共 ${task.step} 步）`,
+          stepsBrief ? `- 执行步骤：${stepsBrief}` : '',
+          `- 结果汇总：${task.summary || task.error || '无详细信息'}`,
+        ].filter(Boolean).join('\n')
+        try {
+          const replyText = await bridge.runPrivateTurn({
+            userId: targetQq,
+            nickname: '主人',
+            text: callbackPrompt,
+            images: [],
+            sourceKind: 'plugin:dafeiyu-phone-subagent',
+          })
+          const cleaned = applyReplacementRules(replyText || '', settings.chat?.replacement_rules)
+          const segments = smartSegmentText(cleaned, {
+            enabled: settings.chat?.segmentation_enabled !== false,
+            maxParts: settings.chat?.segment_max_parts ?? 4,
+            minChars: settings.chat?.segment_min_chars ?? 5,
+          })
+          spokenText = segments.join('\n').trim()
+          if (spokenText && onebot.connected) {
+            for (let i = 0; i < segments.length; i++) {
+              await onebot.sendPrivateText(targetQq, segments[i])
+              if (i < segments.length - 1) {
+                const waitMs = computeSegmentDelayMs(segments[i + 1], settings.chat?.segment_gap_ms ?? 1000)
+                if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs))
+              }
+            }
           }
+        } catch (err) {
+          logger.warn?.('[大肥鱼陪伴] 手机子Agent回传大肥鱼会话失败，降级直发:', err?.message || err)
         }
       }
+
+      if (!spokenText) {
+        spokenText = fallbackText
+        if (onebot.connected) {
+          await onebot.sendPrivateText(targetQq, fallbackText).catch(() => {})
+        }
+      }
+
+      if (onebot.connected && task.sendFinalScreenshot && task.finalImageBase64) {
+        await onebot.sendPrivateImage(targetQq, Buffer.from(task.finalImageBase64, 'base64')).catch(() => {})
+      }
+
+      try {
+        store.appendTimeline({ target_qq: targetQq, role: 'assistant', content: spokenText })
+      } catch {}
+      try {
+        memoryAdapter?.afterReply({
+          personaId: 'default',
+          channel: 'qq',
+          sessionId: `dafeiyu-qq-private-${targetQq}`,
+          userId: targetQq,
+          mergedUserText: `[后台手机任务] ${task.goal}`,
+          assistantReply: spokenText,
+        })
+      } catch {}
     },
   })
 
