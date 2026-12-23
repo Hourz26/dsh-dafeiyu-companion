@@ -462,6 +462,541 @@ window.__ModuleLoader__.load({
       core_rule: { label: '📌 规则', color: '#dc2626' },
     };
 
+    function LearningWorkbenchPanel(props) {
+      const { theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols, setMsg, fmtTime } = props;
+
+      const [tab, setTab] = React.useState('reviews'); // reviews | jargon | styles | persona | affection | settings
+      const [busy, setBusy] = React.useState(false);
+      const [errBanner, setErrBanner] = React.useState('');
+
+      const [stats, setStats] = React.useState(null);
+      const [cfg, setCfg] = React.useState(null);
+      const [batches, setBatches] = React.useState([]);
+
+      const [reviews, setReviews] = React.useState({ jargon: [], styles: [], persona: [] });
+      const [jargons, setJargons] = React.useState([]);
+      const [jargonFilter, setJargonFilter] = React.useState('');
+      const [jargonKeyword, setJargonKeyword] = React.useState('');
+      const [newTerm, setNewTerm] = React.useState('');
+      const [newTermMeaning, setNewTermMeaning] = React.useState('');
+      const [newTermGlobal, setNewTermGlobal] = React.useState(true);
+
+      const [stylesList, setStylesList] = React.useState([]);
+      const [styleFilter, setStyleFilter] = React.useState('');
+      const [styleKeyword, setStyleKeyword] = React.useState('');
+      const [newStyleKind, setNewStyleKind] = React.useState('expression');
+      const [newStyleSit, setNewStyleSit] = React.useState('');
+      const [newStyleLabel, setNewStyleLabel] = React.useState('');
+      const [newStyleReply, setNewStyleReply] = React.useState('');
+      const [newStyleMeaning, setNewStyleMeaning] = React.useState('');
+      const [newStyleAvoid, setNewStyleAvoid] = React.useState('严肃求助、对方难过时');
+
+      const [personaItems, setPersonaItems] = React.useState([]);
+      const [personaBackups, setPersonaBackups] = React.useState([]);
+      const [newPersonaTitle, setNewPersonaTitle] = React.useState('');
+      const [newPersonaPatch, setNewPersonaPatch] = React.useState('');
+
+      const [affections, setAffections] = React.useState([]);
+      const [editAffId, setEditAffId] = React.useState(null);
+      const [editAffScore, setEditAffScore] = React.useState('50');
+      const [editAffMood, setEditAffMood] = React.useState('平和');
+      const [editAffImp, setEditAffImp] = React.useState('');
+
+      const [previewQuery, setPreviewQuery] = React.useState('');
+      const [previewScope, setPreviewScope] = React.useState('global');
+      const [previewUser, setPreviewUser] = React.useState('');
+      const [previewOut, setPreviewOut] = React.useState(null);
+
+      const learnReq = React.useCallback(async (path, opts = {}) => {
+        const res = await fetch('/api/learning' + path, {
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+          ...opts,
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+        if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
+        return json;
+      }, []);
+
+      const refreshAll = React.useCallback(async () => {
+        try {
+          setErrBanner('');
+          const [stData, revData, jData, sData, pData, aData] = await Promise.all([
+            learnReq('/stats'),
+            learnReq('/reviews?status=pending'),
+            learnReq('/jargon?limit=120' + (jargonFilter ? '&status=' + encodeURIComponent(jargonFilter) : '') + (jargonKeyword.trim() ? '&keyword=' + encodeURIComponent(jargonKeyword.trim()) : '')),
+            learnReq('/styles?limit=120' + (styleFilter ? '&status=' + encodeURIComponent(styleFilter) : '') + (styleKeyword.trim() ? '&keyword=' + encodeURIComponent(styleKeyword.trim()) : '')),
+            learnReq('/persona/reviews'),
+            learnReq('/affection?limit=80'),
+          ]);
+          setStats(stData?.stats || null);
+          setCfg(stData?.config || null);
+          setBatches(Array.isArray(stData?.recentBatches) ? stData.recentBatches : []);
+          setReviews({
+            jargon: Array.isArray(revData?.jargon) ? revData.jargon : [],
+            styles: Array.isArray(revData?.styles) ? revData.styles : [],
+            persona: Array.isArray(revData?.persona) ? revData.persona : [],
+          });
+          setJargons(Array.isArray(jData?.items) ? jData.items : []);
+          setStylesList(Array.isArray(sData?.items) ? sData.items : []);
+          setPersonaItems(Array.isArray(pData?.items) ? pData.items : []);
+          setPersonaBackups(Array.isArray(pData?.backups) ? pData.backups : []);
+          setAffections(Array.isArray(aData?.items) ? aData.items : []);
+        } catch (err) {
+          setErrBanner('自学习引擎接口暂未就绪：' + String(err?.message || err));
+        }
+      }, [learnReq, jargonFilter, jargonKeyword, styleFilter, styleKeyword]);
+
+      React.useEffect(() => { refreshAll(); }, [refreshAll]);
+
+      const runAction = async (fn, okText) => {
+        setBusy(true);
+        try {
+          await fn();
+          if (okText) setMsg?.(okText);
+          await refreshAll();
+        } catch (err) {
+          setErrBanner(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const pillBtn = (active) => ({
+        padding: '6px 12px',
+        borderRadius: 999,
+        border: '1px solid ' + (active ? theme.accent : theme.border),
+        background: active ? theme.accent : theme.card,
+        color: active ? '#fff' : theme.text,
+        cursor: 'pointer',
+        fontSize: 12.5,
+        fontWeight: active ? 600 : 500,
+      });
+
+      const statBox = (label, value, color) => h('div', {
+        style: {
+          padding: '10px 12px',
+          borderRadius: 12,
+          background: theme.bg,
+          border: '1px solid ' + theme.border,
+          minWidth: 0,
+        },
+      },
+        h('div', { style: { fontSize: 11.5, color: theme.sub } }, label),
+        h('div', { style: { fontSize: 19, fontWeight: 700, color: color || theme.text, marginTop: 2 } }, value ?? 0)
+      );
+
+      const statusBadge = (st) => {
+        const map = {
+          approved: { label: '已批准', color: theme.ok },
+          pending: { label: '待审查', color: theme.warn },
+          rejected: { label: '已拒绝', color: theme.danger || '#d9534f' },
+          reverted: { label: '已回滚', color: theme.sub },
+        };
+        const m = map[st] || { label: st, color: theme.sub };
+        return badge(m.label, m.color);
+      };
+
+      const pendingTotal = stats?.totalPendingReviews || (reviews.jargon.length + reviews.styles.length + reviews.persona.length);
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+        errBanner && h('div', {
+          style: {
+            padding: '10px 14px',
+            borderRadius: 12,
+            border: '1px solid ' + (theme.danger || '#e5534b'),
+            background: theme.card,
+            color: theme.danger || '#e5534b',
+            fontSize: 12.5,
+          },
+        }, errBanner),
+
+        // 顶部概览与快捷操作
+        h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+            h('div', null,
+              h('strong', { style: { fontSize: 15 } }, '大肥鱼自学习工作台'),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } },
+                '黑话挖掘 · 表达与 Few-shot · 人格渐进演化（自动备份回滚） · 多用户社交好感度'
+              )
+            ),
+            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: () => runAction(() => learnReq('/run', { method: 'POST', body: JSON.stringify({ force: true }) }), '已完成一轮自学习挖掘'),
+              }, busy ? '执行中...' : '立即学习一轮'),
+              h('button', {
+                style: btnStyle(false),
+                disabled: busy,
+                onClick: () => runAction(async () => {
+                  const r = await learnReq('/migrate-legacy', { method: 'POST', body: '{}' });
+                  setMsg?.(`已迁移旧规则：黑话 ${r.jargonImported || 0} 条、表达 ${r.styleImported || 0} 条`);
+                }),
+              }, '迁移旧学习卡'),
+              h('button', { style: btnStyle(false), disabled: busy, onClick: refreshAll }, '刷新')
+            )
+          ),
+          h('div', { style: { ...gridCols(isMobile ? '1fr 1fr' : 'repeat(5, 1fr)'), gap: 8, marginTop: 12 } },
+            statBox('待审查队列', pendingTotal, pendingTotal > 0 ? theme.warn : theme.ok),
+            statBox('黑话词典 (已批准)', stats?.jargonApproved, theme.accent),
+            statBox('表达 / Few-shot', stats?.styleApproved, theme.ok),
+            statBox('人格微调补丁', stats?.personaApproved, theme.text),
+            statBox('好感度档案', stats?.affectionUsers, theme.accent)
+          ),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 } },
+            h('button', { style: pillBtn(tab === 'reviews'), onClick: () => setTab('reviews') }, `审查队列${pendingTotal ? ` (${pendingTotal})` : ''}`),
+            h('button', { style: pillBtn(tab === 'jargon'), onClick: () => setTab('jargon') }, '黑话词典'),
+            h('button', { style: pillBtn(tab === 'styles'), onClick: () => setTab('styles') }, '表达与 Few-shot'),
+            h('button', { style: pillBtn(tab === 'persona'), onClick: () => setTab('persona') }, '人格演化'),
+            h('button', { style: pillBtn(tab === 'affection'), onClick: () => setTab('affection') }, '社交好感度'),
+            h('button', { style: pillBtn(tab === 'settings'), onClick: () => setTab('settings') }, '设置与日志')
+          )
+        ),
+
+        // 1. 统一审查队列
+        tab === 'reviews' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          pendingTotal === 0 && h('div', { style: { ...cardStyle, textAlign: 'center', color: theme.sub, padding: '24px 14px' } },
+            '当前没有待审查项，所有黑话、表达与人格微调都已处理完毕。'
+          ),
+
+          reviews.jargon.length > 0 && h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, `待审查黑话 (${reviews.jargon.length})`),
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: () => runAction(() => learnReq('/reviews/batch', { method: 'POST', body: JSON.stringify({ type: 'jargon', ids: reviews.jargon.map(x => x.id), action: 'approve' }) }), '已全部批准待审黑话'),
+              }, '全部批准')
+            ),
+            ...reviews.jargon.map(item => h('div', { key: item.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, h('strong', null, `「${item.term}」`), ' ', badge(`置信 ${Math.round((item.confidence || 0) * 100)}%`), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `出现 ${item.occurrences} 次 · ${item.scope_id}`)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  h('button', { style: btnStyle(true), disabled: busy, onClick: () => runAction(() => learnReq(`/jargon/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), `已批准黑话「${item.term}」`) }, '批准'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/jargon/${encodeURIComponent(item.id)}/reject`, { method: 'POST' }), `已拒绝黑话「${item.term}」`) }, '拒绝')
+                )
+              ),
+              h('div', { style: { marginTop: 4 } }, item.meaning || '暂无释义'),
+              item.context_sample && h('div', { style: { color: theme.sub, fontSize: 11.5, marginTop: 2 } }, `语境：${item.context_sample}`)
+            ))
+          ),
+
+          reviews.styles.length > 0 && h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, `待审查表达 / Few-shot (${reviews.styles.length})`),
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: () => runAction(() => learnReq('/reviews/batch', { method: 'POST', body: JSON.stringify({ type: 'style', ids: reviews.styles.map(x => x.id), action: 'approve' }) }), '已全部批准待审表达'),
+              }, '全部批准')
+            ),
+            ...reviews.styles.map(item => h('div', { key: item.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, badge(item.kind), ' ', h('strong', null, `「${item.label}」`), item.situation && h('span', { style: { color: theme.sub } }, ` · ${item.situation}`)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  h('button', { style: btnStyle(true), disabled: busy, onClick: () => runAction(() => learnReq(`/styles/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), `已批准表达「${item.label}」`) }, '批准'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/styles/${encodeURIComponent(item.id)}/reject`, { method: 'POST' }), `已拒绝表达「${item.label}」`) }, '拒绝')
+                )
+              ),
+              item.example_reply && h('div', { style: { marginTop: 4 } }, `示范：${item.example_reply}`),
+              item.meaning && h('div', { style: { color: theme.sub, fontSize: 11.5, marginTop: 2 } }, item.meaning)
+            ))
+          ),
+
+          reviews.persona.length > 0 && h('div', { style: cardStyle },
+            h('strong', null, `待审查人格演化提案 (${reviews.persona.length})`),
+            ...reviews.persona.map(item => h('div', { key: item.id, style: { padding: '10px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, h('strong', null, item.title), ' ', badge(`置信 ${Math.round((item.confidence || 0) * 100)}%`)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  h('button', { style: btnStyle(true), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/reviews/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), `已自动备份并批准人格补丁「${item.title}」`) }, '备份并批准'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/reviews/${encodeURIComponent(item.id)}/reject`, { method: 'POST' }), `已拒绝提案「${item.title}」`) }, '拒绝')
+                )
+              ),
+              h('div', { style: { marginTop: 4 } }, item.proposed_patch),
+              item.reason && h('div', { style: { color: theme.sub, fontSize: 11.5, marginTop: 2 } }, `理由：${item.reason}`)
+            ))
+          )
+        ),
+
+        // 2. 黑话词典
+        tab === 'jargon' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          h('div', { style: cardStyle },
+            h('strong', null, '新增黑话 / 群梗词条'),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '160px 1fr auto auto'), gap: 8, marginTop: 8, alignItems: 'center' } },
+              h('input', { style: inputStyle, placeholder: '黑话词条（如 yyds）', value: newTerm, onChange: e => setNewTerm(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '通俗解释与使用语境', value: newTermMeaning, onChange: e => setNewTermMeaning(e.target.value) }),
+              h('label', { style: { fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 } },
+                h('input', { type: 'checkbox', checked: newTermGlobal, onChange: e => setNewTermGlobal(e.target.checked) }), '全局生效'
+              ),
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy || !newTerm.trim(),
+                onClick: () => runAction(async () => {
+                  await learnReq('/jargon', { method: 'POST', body: JSON.stringify({ term: newTerm.trim(), meaning: newTermMeaning.trim(), isGlobal: newTermGlobal, status: 'approved' }) });
+                  setNewTerm(''); setNewTermMeaning('');
+                }, '已添加黑话词条'),
+              }, '添加')
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, `黑话词典 · ${jargons.length} 条`),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('select', { style: { ...inputStyle, width: 110 }, value: jargonFilter, onChange: e => setJargonFilter(e.target.value) },
+                  h('option', { value: '' }, '全部状态'),
+                  h('option', { value: 'approved' }, '已批准'),
+                  h('option', { value: 'pending' }, '待审查'),
+                  h('option', { value: 'rejected' }, '已拒绝')
+                ),
+                h('input', { style: { ...inputStyle, width: 160 }, placeholder: '搜索词条或解释...', value: jargonKeyword, onChange: e => setJargonKeyword(e.target.value) })
+              )
+            ),
+            ...jargons.map(item => h('div', { key: item.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, statusBadge(item.status), ' ', h('strong', null, `「${item.term}」`), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `命中 ${item.use_count || 0} 次 · 出现 ${item.occurrences || 1} 次 · ${item.is_global ? '全局' : item.scope_id}`)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  item.status !== 'approved' && h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/jargon/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), '已批准') }, '批准'),
+                  item.status !== 'rejected' && h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/jargon/${encodeURIComponent(item.id)}/reject`, { method: 'POST' }), '已禁用') }, '禁用'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/jargon/${encodeURIComponent(item.id)}`, { method: 'DELETE' }), '已删除') }, '删')
+                )
+              ),
+              h('div', { style: { color: theme.sub, fontSize: 12, marginTop: 3 } }, item.meaning || '暂无解释')
+            ))
+          )
+        ),
+
+        // 3. 表达与 Few-shot
+        tab === 'styles' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          h('div', { style: cardStyle },
+            h('strong', null, '手动教学表达 / Few-shot（聊天内也可发：/remember 语境 => 表达）'),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '130px 1fr 1fr'), gap: 8, marginTop: 8 } },
+              h('select', { style: inputStyle, value: newStyleKind, onChange: e => setNewStyleKind(e.target.value) },
+                h('option', { value: 'expression' }, '常用表达'),
+                h('option', { value: 'few_shot' }, 'Few-shot 示范'),
+                h('option', { value: 'style' }, '语气风格')
+              ),
+              h('input', { style: inputStyle, placeholder: '适用情境（如：吐槽太离谱）', value: newStyleSit, onChange: e => setNewStyleSit(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '说法 / 标题（如：何意味）', value: newStyleLabel, onChange: e => setNewStyleLabel(e.target.value) })
+            ),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr 1fr'), gap: 8, marginTop: 8 } },
+              h('input', { style: inputStyle, placeholder: '自然示范回复（可选）', value: newStyleReply, onChange: e => setNewStyleReply(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '含义或语气说明', value: newStyleMeaning, onChange: e => setNewStyleMeaning(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '避用情境', value: newStyleAvoid, onChange: e => setNewStyleAvoid(e.target.value) })
+            ),
+            h('div', { style: { marginTop: 8 } },
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy || !newStyleLabel.trim(),
+                onClick: () => runAction(async () => {
+                  await learnReq('/styles', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      kind: newStyleKind,
+                      situation: newStyleSit.trim(),
+                      label: newStyleLabel.trim(),
+                      exampleReply: newStyleReply.trim(),
+                      meaning: newStyleMeaning.trim(),
+                      avoidIn: newStyleAvoid.trim(),
+                      status: 'approved',
+                    }),
+                  });
+                  setNewStyleSit(''); setNewStyleLabel(''); setNewStyleReply(''); setNewStyleMeaning('');
+                }, '已写入表达库'),
+              }, '加入表达库')
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, `表达与 Few-shot 样本 · ${stylesList.length} 条`),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('select', { style: { ...inputStyle, width: 110 }, value: styleFilter, onChange: e => setStyleFilter(e.target.value) },
+                  h('option', { value: '' }, '全部状态'),
+                  h('option', { value: 'approved' }, '已批准'),
+                  h('option', { value: 'pending' }, '待审查'),
+                  h('option', { value: 'rejected' }, '已拒绝')
+                ),
+                h('input', { style: { ...inputStyle, width: 160 }, placeholder: '搜索表达或情境...', value: styleKeyword, onChange: e => setStyleKeyword(e.target.value) })
+              )
+            ),
+            ...stylesList.map(item => h('div', { key: item.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, statusBadge(item.status), ' ', badge(item.kind), ' ', h('strong', null, `「${item.label}」`), item.situation && h('span', { style: { color: theme.sub } }, ` · ${item.situation}`), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `使用 ${item.use_count || 0} 次`)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  item.status !== 'approved' && h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/styles/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), '已批准') }, '批准'),
+                  h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/styles/${encodeURIComponent(item.id)}/penalize`, { method: 'POST' }), '已冷却 24 小时') }, '冷却'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/styles/${encodeURIComponent(item.id)}`, { method: 'DELETE' }), '已删除') }, '删')
+                )
+              ),
+              item.example_reply && h('div', { style: { marginTop: 3 } }, `示范：${item.example_reply}`),
+              item.meaning && h('div', { style: { color: theme.sub, fontSize: 12, marginTop: 2 } }, item.meaning)
+            ))
+          )
+        ),
+
+        // 4. 人格演化与备份回滚
+        tab === 'persona' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          h('div', { style: cardStyle },
+            h('strong', null, '新增增量风格微调提案（不会覆盖核心人设）'),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '180px 1fr auto'), gap: 8, marginTop: 8 } },
+              h('input', { style: inputStyle, placeholder: '补丁标题（如：深夜更温柔）', value: newPersonaTitle, onChange: e => setNewPersonaTitle(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '具体风格补丁内容...', value: newPersonaPatch, onChange: e => setNewPersonaPatch(e.target.value) }),
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy || !newPersonaPatch.trim(),
+                onClick: () => runAction(async () => {
+                  await learnReq('/persona/reviews', { method: 'POST', body: JSON.stringify({ title: newPersonaTitle.trim() || '手动风格微调', proposedPatch: newPersonaPatch.trim() }) });
+                  setNewPersonaTitle(''); setNewPersonaPatch('');
+                }, '已提交人格微调提案（待审查批准）'),
+              }, '提交提案')
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, `人格演化记录 · ${personaItems.length} 条`),
+            personaItems.length === 0 && h('div', { style: { color: theme.sub, fontSize: 12.5, marginTop: 8 } }, '暂无人格演化记录。'),
+            ...personaItems.map(item => h('div', { key: item.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('div', null, statusBadge(item.status), ' ', h('strong', null, item.title)),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  item.status === 'pending' && h('button', { style: btnStyle(true), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/reviews/${encodeURIComponent(item.id)}/approve`, { method: 'POST' }), '已备份并批准生效') }, '备份并批准'),
+                  item.status === 'approved' && h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/reviews/${encodeURIComponent(item.id)}/revert`, { method: 'POST' }), '已回滚停用') }, '停用回滚'),
+                  h('button', { style: btnStyle(false, true), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/reviews/${encodeURIComponent(item.id)}`, { method: 'DELETE' }), '已删除') }, '删')
+                )
+              ),
+              h('div', { style: { marginTop: 4 } }, item.proposed_patch),
+              item.reason && h('div', { style: { color: theme.sub, fontSize: 11.5, marginTop: 2 } }, `理由：${item.reason}`)
+            ))
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, `自动备份快照 · ${personaBackups.length} 份`),
+            personaBackups.length === 0 && h('div', { style: { color: theme.sub, fontSize: 12.5, marginTop: 8 } }, '批准人格演化补丁时会自动创建快照，支持一键回滚。'),
+            ...personaBackups.map(b => h('div', { key: b.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('div', null, h('strong', null, b.reason || '自动备份'), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `${fmtTime ? fmtTime(b.created_at) : new Date(b.created_at).toLocaleString()} · 含 ${(b.active_patches || []).length} 条生效补丁`)),
+              h('button', { style: btnStyle(false), disabled: busy, onClick: () => runAction(() => learnReq(`/persona/backups/${encodeURIComponent(b.id)}/restore`, { method: 'POST' }), '已恢复到该快照状态') }, '恢复此快照')
+            ))
+          )
+        ),
+
+        // 5. 社交好感度
+        tab === 'affection' && h('div', { style: cardStyle },
+          h('strong', null, `多用户社交好感度档案 · ${affections.length} 人`),
+          h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2, marginBottom: 10 } }, '聊天内发送「陪伴 好感度」或「陪伴群 好感度」可随时查询；关系等级：戒备 / 初识 / 熟人 / 好友 / 挚友 / 挚爱'),
+          affections.length === 0 && h('div', { style: { color: theme.sub, fontSize: 12.5, padding: '12px 0' } }, '还没有互动好感度记录，收到消息后会自动累计。'),
+          ...affections.map(a => {
+            const pct = Math.max(0, Math.min(100, Number(a.score || 0)));
+            const isEditing = editAffId === a.id;
+            return h('div', { key: a.id, style: { padding: '10px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('div', null,
+                  badge(a.level || '初识', pct >= 78 ? theme.ok : pct >= 52 ? theme.accent : theme.warn), ' ',
+                  h('strong', null, a.user_name || a.user_id), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `${a.scope_id} · 互动 ${a.interaction_count} 次（暖心 ${a.positive_count} / 别扭 ${a.negative_count}） · 氛围：${a.mood_tag || '平和'}`)
+                ),
+                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('strong', { style: { color: theme.accent } }, `${pct.toFixed(1)} / 100`),
+                  h('button', {
+                    style: btnStyle(false),
+                    onClick: () => {
+                      if (isEditing) { setEditAffId(null); return; }
+                      setEditAffId(a.id);
+                      setEditAffScore(String(pct));
+                      setEditAffMood(a.mood_tag || '平和');
+                      setEditAffImp(a.impression || '');
+                    },
+                  }, isEditing ? '取消' : '调整')
+                )
+              ),
+              h('div', { style: { height: 6, borderRadius: 999, background: theme.bg, overflow: 'hidden', marginTop: 6 } },
+                h('div', { style: { width: `${pct}%`, height: '100%', background: theme.accent, borderRadius: 999 } })
+              ),
+              a.impression && !isEditing && h('div', { style: { color: theme.sub, fontSize: 12, marginTop: 4 } }, `印象：${a.impression}`),
+              isEditing && h('div', { style: { ...gridCols(isMobile ? '1fr' : '110px 140px 1fr auto'), gap: 8, marginTop: 8 } },
+                h('input', { style: inputStyle, type: 'number', min: 0, max: 100, value: editAffScore, onChange: e => setEditAffScore(e.target.value), placeholder: '分数' }),
+                h('input', { style: inputStyle, value: editAffMood, onChange: e => setEditAffMood(e.target.value), placeholder: '氛围标签' }),
+                h('input', { style: inputStyle, value: editAffImp, onChange: e => setEditAffImp(e.target.value), placeholder: '印象备注' }),
+                h('button', {
+                  style: btnStyle(true),
+                  disabled: busy,
+                  onClick: () => runAction(async () => {
+                    await learnReq('/affection', {
+                      method: 'POST',
+                      body: JSON.stringify({ scopeId: a.scope_id, userId: a.user_id, userName: a.user_name, score: Number(editAffScore), moodTag: editAffMood, impression: editAffImp }),
+                    });
+                    setEditAffId(null);
+                  }, '已更新好感度档案'),
+                }, '保存')
+              )
+            );
+          })
+        ),
+
+        // 6. 设置、注入预览与批次日志
+        tab === 'settings' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          cfg && h('div', { style: cardStyle },
+            h('strong', null, '自学习引擎开关与参数'),
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 10, fontSize: 12.5 } },
+              ...[
+                ['enabled', '总开关'],
+                ['jargonEnabled', '黑话挖掘与注入'],
+                ['styleEnabled', '表达与 Few-shot'],
+                ['personaEvolutionEnabled', '人格渐进演化'],
+                ['affectionEnabled', '多用户社交好感度'],
+                ['autoApproveHighConfidence', '高置信度自动批准'],
+              ].map(([k, label]) => h('label', { key: k, style: { display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' } },
+                h('input', { type: 'checkbox', checked: Boolean(cfg[k]), onChange: e => setCfg({ ...cfg, [k]: e.target.checked }) }),
+                label
+              ))
+            ),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr 1fr'), gap: 8, marginTop: 10 } },
+              h('div', null, h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '自动批准置信阈值 (0~1)'), h('input', { style: inputStyle, type: 'number', step: '0.02', min: 0.5, max: 1, value: cfg.autoApproveThreshold ?? 0.88, onChange: e => setCfg({ ...cfg, autoApproveThreshold: Number(e.target.value) }) })),
+              h('div', null, h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '触发挖掘最小消息数'), h('input', { style: inputStyle, type: 'number', min: 2, max: 100, value: cfg.batchMinMessages ?? 10, onChange: e => setCfg({ ...cfg, batchMinMessages: Number(e.target.value) }) })),
+              h('div', null, h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '黑话预筛最少出现次数'), h('input', { style: inputStyle, type: 'number', min: 1, max: 20, value: cfg.jargonMinOccurrences ?? 2, onChange: e => setCfg({ ...cfg, jargonMinOccurrences: Number(e.target.value) }) }))
+            ),
+            h('div', { style: { marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: () => runAction(() => learnReq('/config', { method: 'PUT', body: JSON.stringify(cfg) }), '已保存自学习引擎配置'),
+              }, '保存配置'),
+              h('span', { style: { fontSize: 12, color: theme.sub } }, `当前提炼模型：${cfg.summaryProvider?.model || 'hy4flash'}`)
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, '回复前注入预览测试'),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 150px 150px auto'), gap: 8, marginTop: 8 } },
+              h('input', { style: inputStyle, placeholder: '输入一条模拟用户消息测试命中效果...', value: previewQuery, onChange: e => setPreviewQuery(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: 'scopeId (如 global)', value: previewScope, onChange: e => setPreviewScope(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: 'userId (可选)', value: previewUser, onChange: e => setPreviewUser(e.target.value) }),
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: async () => {
+                  try {
+                    const r = await learnReq('/preview-injection', { method: 'POST', body: JSON.stringify({ query: previewQuery, scopeId: previewScope || 'global', userId: previewUser }) });
+                    setPreviewOut(r);
+                  } catch (err) { setErrBanner(String(err?.message || err)); }
+                },
+              }, '测试命中')
+            ),
+            previewOut && h('pre', { style: { marginTop: 10, padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, whiteSpace: 'pre-wrap', overflowX: 'auto' } },
+              previewOut.promptBlock || '（本轮未命中任何黑话、表达、人格微调或好感度记录）'
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, `最近学习批次日志 · ${batches.length} 条`),
+            batches.length === 0 && h('div', { style: { color: theme.sub, fontSize: 12.5, marginTop: 6 } }, '暂无学习批次日志。'),
+            ...batches.map(b => h('div', { key: b.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12, display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+              h('div', null, badge(b.batch_type, b.status === 'ok' ? theme.ok : theme.warn), ' ', h('span', null, b.detail || b.status)),
+              h('span', { style: { color: theme.sub } }, `${b.scope_id} · ${b.latency_ms}ms · ${fmtTime ? fmtTime(b.created_at) : new Date(b.created_at).toLocaleTimeString()}`)
+            ))
+          )
+        )
+      );
+    }
+
     function MemoryWorkbenchPanel(props) {
       const {
         theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols,
@@ -2778,36 +3313,17 @@ window.__ModuleLoader__.load({
         }
 
         if (curSub === 'learning') {
-          return h('div', null,
-            h('div', { style: cardStyle },
-              h('strong', null, '表达学习策略与教学'),
-              checkRow('自动采纳高质量新表达', 'autoAdoptLearning'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
-                field('适用情境', h('input', { style: inputStyle, placeholder: '吐槽太离谱了', value: newLearnSit, onChange: e => setNewLearnSit(e.target.value) })),
-                field('说法 / 梗', h('input', { style: inputStyle, placeholder: '何意味', value: newLearnLabel, onChange: e => setNewLearnLabel(e.target.value) })),
-                field('含义说明', h('input', { style: inputStyle, value: newLearnMeaning, onChange: e => setNewLearnMeaning(e.target.value) })),
-                field('避用情境', h('input', { style: inputStyle, value: newLearnAvoid, onChange: e => setNewLearnAvoid(e.target.value) }))
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                h('button', { style: btnStyle(true), disabled: saving || !newLearnLabel.trim(), onClick: async () => { await postApi('/learning', { situation: newLearnSit.trim(), label: newLearnLabel.trim(), meaning: newLearnMeaning.trim(), avoid_in: newLearnAvoid.trim() }, '教一条新表达'); setNewLearnSit(''); setNewLearnLabel(''); setNewLearnMeaning(''); } }, '加入表达库'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: saveSettings }, '💾 保存学习策略')
-              )
-            ),
-            h('div', { style: cardStyle },
-              h('strong', null, `表达规则列表 · ${(data?.learning_cards || []).length} 条`),
-              ...(data?.learning_cards || []).map(c => h('div', { key: c.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, alignItems: 'center' } },
-                  h('div', null, badge(c.status, c.status === 'active' ? theme.ok : theme.warn), ' ', h('strong', null, `「${c.label}」`), c.situation && h('span', { style: { color: theme.sub } }, ` · ${c.situation}`)),
-                  h('div', { style: { display: 'flex', gap: 6 } },
-                    c.status !== 'active' && h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/learning', { operation: 'status', id: c.id, status: 'active' }, '采纳') }, '采纳'),
-                    h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/learning', { operation: 'negative', id: c.id }, '冷却') }, '冷却'),
-                    h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/learning', { operation: 'delete', id: c.id }, '删除') }, '删')
-                  )
-                ),
-                c.meaning && h('div', { style: { color: theme.sub, fontSize: 12, marginTop: 3 } }, c.meaning)
-              ))
-            )
-          );
+          return h(LearningWorkbenchPanel, {
+            theme,
+            isMobile,
+            cardStyle,
+            inputStyle,
+            btnStyle,
+            badge,
+            gridCols,
+            setMsg,
+            fmtTime,
+          });
         }
 
         if (curSub === 'diary') {

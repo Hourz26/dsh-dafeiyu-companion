@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createCompanionLearningAdapter } from '../lib/learning-engine/adapter-companion.mjs';
+import { extractJargonCandidates } from '../lib/learning-engine/jargon.mjs';
+
+test('Learning Engine v2 full lifecycle: jargon, style/few-shot, persona backup/rollback, affection, migration, API', async () => {
+  const mockLlm = async ({ systemPrompt }) => {
+    if (systemPrompt.includes('黑话')) {
+      return {
+        items: [
+          { term: '何意味', meaning: '表示“什么意思/太离谱了”的搞笑反问梗', confidence: 0.85, is_global: false },
+          { term: '电子榨菜', meaning: '吃饭时用来下饭的视频或直播', confidence: 0.92, is_global: true },
+        ],
+      };
+    }
+    if (systemPrompt.includes('Few-shot')) {
+      return {
+        items: [
+          {
+            kind: 'few_shot',
+            situation: '对方熬夜吐槽困',
+            label: '快去钻被窝',
+            example_user: '好困啊但还想刷会儿手机',
+            example_reply: '别刷啦快钻被窝去，明天起来我再陪你接着聊~',
+            meaning: '温柔催睡的俏皮口吻',
+            avoid_in: '对方正在处理紧急工作时',
+            confidence: 0.82,
+          },
+        ],
+      };
+    }
+    if (systemPrompt.includes('人格演化')) {
+      return {
+        proposal: {
+          title: '深夜更轻柔哄睡',
+          proposed_patch: '深夜聊到困或熬夜时，语气放轻柔一些，简短催睡不长篇大论。',
+          reason: '多次深夜对话中用户更喜欢简短温柔的催睡风格',
+          evidence: ['好困啊但还想刷会儿手机', '别刷啦快钻被窝去'],
+          confidence: 0.81,
+        },
+      };
+    }
+    return {};
+  };
+
+  const adapter = createCompanionLearningAdapter({
+    dbPath: ':memory:',
+    llmJson: mockLlm,
+    config: {
+      batchMinMessages: 4,
+      jargonMinOccurrences: 2,
+      autoApproveHighConfidence: false,
+    },
+    getLegacyCards: () => [
+      { kind: 'slang', label: '绝绝子', meaning: '太棒了', status: 'active', source_type: 'tieba' },
+      { kind: 'phrase', label: '得用电脑，手机不方便', meaning: '噪音句子', status: 'active', source_type: 'tieba' },
+      { kind: 'style', label: '哈哈笑死', meaning: '轻松笑场', when_to_use: '有趣吐槽', status: 'active', source_type: 'chat' },
+    ],
+  });
+
+  // 1. 预筛应跳过 assistant 自身消息
+  const cands = extractJargonCandidates([
+    { role: 'assistant', user_id: 'bot', content: '何意味 何意味 何意味' },
+    { role: 'user', user_id: 'u1', content: '今天这操作真何意味啊' },
+    { role: 'user', user_id: 'u2', content: '笑死，何意味，顺便找点电子榨菜' },
+    { role: 'user', user_id: 'u1', content: '我也想看电子榨菜' },
+  ], { minOccurrences: 2 });
+  assert.ok(cands.some(c => c.term === '何意味'), 'should detect user jargon 何意味');
+  assert.ok(cands.some(c => c.term === '电子榨菜'), 'should detect user jargon 电子榨菜');
+
+  // 2. 写入真实群聊消息并实时更新好感度
+  const msgs = [
+    { role: 'user', userId: 'u1', userName: '小明', content: '今天这操作真何意味啊，谢谢大肥鱼陪聊' },
+    { role: 'assistant', userId: 'bot', userName: '大肥鱼', content: '哈哈哈我也觉得好离谱' },
+    { role: 'user', userId: 'u2', userName: '小红', content: '笑死，何意味，找点电子榨菜下饭' },
+    { role: 'user', userId: 'u1', userName: '小明', content: '好困啊但还想刷会儿手机，顺便看电子榨菜' },
+    { role: 'assistant', userId: 'bot', userName: '大肥鱼', content: '别刷啦快钻被窝去~' },
+    { role: 'user', userId: 'u3', userName: '路人', content: '滚，别烦我' },
+  ];
+  for (const m of msgs) {
+    adapter.ingestMessage({ chatType: 'group', targetId: '10001', ...m });
+  }
+
+  // 好感度检查：小明升温、路人降温
+  const u1Aff = adapter.engine.store.getAffection('group:10001', 'u1');
+  const u3Aff = adapter.engine.store.getAffection('group:10001', 'u3');
+  assert.ok(u1Aff.score > 50, `expected u1 score > 50, got ${u1Aff.score}`);
+  assert.ok(u3Aff.score < 50, `expected u3 score < 50, got ${u3Aff.score}`);
+  const statusText = adapter.queryAffection({ chatType: 'group', targetId: '10001', userId: 'u1' });
+  assert.ok(statusText.includes('好感度档案') && statusText.includes('小明'));
+
+  // 3. 触发学习批次 -> 全部默认进入 pending 审查队列
+  const runRes = await adapter.engine.runLearningCycle({ scopeId: 'group:10001', force: true });
+  assert.equal(runRes.jargonCreated, 2);
+  assert.equal(runRes.styleCreated, 1);
+  assert.equal(runRes.personaCreated, 1);
+
+  const pendingReviews = await adapter.handleApiRequest({ method: 'GET', path: '/reviews', query: { status: 'pending' } });
+  assert.equal(pendingReviews.body.jargon.length, 2);
+  assert.equal(pendingReviews.body.styles.length, 1);
+  assert.equal(pendingReviews.body.persona.length, 1);
+
+  // 未批准前不应注入黑话和人格补丁
+  const beforeApprove = adapter.beforeReply({ chatType: 'group', targetId: '10001', userId: 'u1', query: '这何意味啊好困想看电子榨菜' });
+  assert.equal(beforeApprove.jargon.length, 0);
+  assert.equal(beforeApprove.personaDelta, '');
+
+  // 4. 通过 API 批量批准黑话与表达，并批准人格提案（自动创建备份）
+  await adapter.handleApiRequest({
+    method: 'POST',
+    path: '/reviews/batch',
+    body: { type: 'jargon', ids: pendingReviews.body.jargon.map(x => x.id), action: 'approve' },
+  });
+  const styleId = pendingReviews.body.styles[0].id;
+  await adapter.handleApiRequest({ method: 'POST', path: `/styles/${styleId}/approve` });
+
+  const personaId = pendingReviews.body.persona[0].id;
+  const approvePersonaRes = await adapter.handleApiRequest({ method: 'POST', path: `/persona/reviews/${personaId}/approve` });
+  assert.ok(approvePersonaRes.body.backup?.id, 'approving persona must create a backup snapshot');
+
+  // 5. 批准后回复前注入应完整命中黑话、Few-shot、人格微调与好感度，并累加 use_count
+  const afterApprove = adapter.beforeReply({ chatType: 'group', targetId: '10001', userId: 'u1', query: '何意味啊好困想刷手机看电子榨菜' });
+  assert.equal(afterApprove.jargon.length, 2);
+  assert.equal(afterApprove.styles.length, 1);
+  assert.ok(afterApprove.personaDelta.includes('深夜更轻柔哄睡'));
+  assert.ok(afterApprove.socialContext.includes('小明'));
+  assert.ok(afterApprove.promptBlock.includes('【本轮命中的黑话/梗词典】'));
+
+  // 防复读冷却：同一表达立刻再查询时处于冷却期，不重复注入
+  const secondTurn = adapter.beforeReply({ chatType: 'group', targetId: '10001', userId: 'u1', query: '好困想刷手机' });
+  assert.equal(secondTurn.styles.length, 0, 'style sample should respect anti-repeat cooldown');
+
+  // 验证真实 use_count > 0
+  const usedStyle = adapter.engine.store.listStyleSamples({ status: 'approved' }).find(s => s.id === styleId);
+  assert.equal(usedStyle.use_count, 1);
+
+  // 6. 恢复人格快照 -> 补丁应回滚为 reverted
+  const backupId = approvePersonaRes.body.backup.id;
+  const restoreRes = await adapter.handleApiRequest({ method: 'POST', path: `/persona/backups/${backupId}/restore` });
+  assert.equal(restoreRes.body.activeCount, 0);
+  const afterRestore = adapter.beforeReply({ chatType: 'group', targetId: '10001', userId: 'u1', query: '晚安' });
+  assert.equal(afterRestore.personaDelta, '');
+
+  // 7. 聊天内快捷教学 /remember
+  const taught = adapter.rememberExpression({ chatType: 'private', targetId: '8888', situation: '被夸奖', label: '嘿嘿哪里哪里', exampleReply: '嘿嘿被你夸得尾巴都要翘起来啦' });
+  assert.equal(taught.status, 'approved');
+
+  // 8. 历史 learning_cards 迁移清洗
+  const migRes = await adapter.handleApiRequest({ method: 'POST', path: '/migrate-legacy' });
+  assert.equal(migRes.body.jargonImported, 1);
+  assert.equal(migRes.body.styleImported, 2);
+  const noisy = adapter.engine.store.listStyleSamples({ keyword: '得用电脑' })[0];
+  assert.equal(noisy.status, 'pending', 'noisy long sentence from legacy cards should be routed to pending review');
+
+  await adapter.close();
+});

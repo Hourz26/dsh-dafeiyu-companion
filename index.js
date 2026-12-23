@@ -14,6 +14,7 @@ import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
+import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
 
 export const name = 'dafeiyu-companion'
 export const inject = ['systemPrompt', 'tools', 'agents', 'sessions', 'agentDefaultModel', 'sessionPersistence', 'attachments', 'llm']
@@ -107,6 +108,34 @@ export async function apply(ctx, config = {}) {
     logger.warn?.('[大肥鱼陪伴] 旧核心记忆迁移跳过:', err?.message || err)
   }
 
+  const learningAdapter = createCompanionLearningAdapter({
+    dbPath: join(dataDir, 'learning-engine.sqlite'),
+    config: {
+      enabled: true,
+      summaryProvider: {
+        baseUrl: String(initSettings.memory?.summary_api_base || embBase).replace(/\/+$/, ''),
+        apiKey: String(initSettings.memory?.summary_api_key || embKey),
+        model: String(initSettings.memory?.summary_model || 'hy4flash'),
+        useJsonMode: false,
+        timeoutMs: 60000,
+      },
+    },
+    logger,
+    enableTimers: true,
+    getLegacyCards: () => store.listLearningCards({ limit: 500 }),
+  })
+  try {
+    if (!learningAdapter.engine.store.getMeta('legacy_migrated_at')) {
+      const legacyCards = store.listLearningCards({ limit: 500 })
+      if (legacyCards.length) {
+        const res = learningAdapter.migrateLegacyLearningCards(legacyCards)
+        logger.info?.(`[大肥鱼陪伴] 已迁移旧学习规则：黑话 ${res.jargonImported} 条、表达 ${res.styleImported} 条`)
+      }
+    }
+  } catch (err) {
+    logger.warn?.('[大肥鱼陪伴] 旧学习规则迁移跳过:', err?.message || err)
+  }
+
   let pipeline = null
 
   bridge = new DshCompanionBridge({
@@ -115,6 +144,7 @@ export async function apply(ctx, config = {}) {
     life,
     memoryEngine,
     memoryAdapter,
+    learningAdapter,
     tieba,
     stickerEngine,
     ttsEngine,
@@ -158,6 +188,7 @@ export async function apply(ctx, config = {}) {
     life,
     memoryEngine,
     memoryAdapter,
+    learningAdapter,
     onebot,
     tieba,
     stickerEngine,
@@ -170,7 +201,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
@@ -192,6 +223,7 @@ export async function apply(ctx, config = {}) {
     admin.dispose()
     await bridge.dispose()
     await memoryAdapter.close().catch(() => {})
+    await learningAdapter.close().catch(() => {})
     store.close()
   }
 }
