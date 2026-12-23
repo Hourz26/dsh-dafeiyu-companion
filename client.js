@@ -382,6 +382,7 @@ window.__ModuleLoader__.load({
         id: 'persona', icon: 'persona', label: '人格与记忆',
         subtabs: [
           { id: 'core', label: '核心人格', keywords: '人格 prompt 提示词 替词 防稀释 动态上下文 Agent 预设' },
+          { id: 'lab', label: '人设实验室', keywords: '实验室 沙盒 调试 预览 A/B 对比 评测 AI味 优化 提示词' },
           { id: 'owner', label: '主人关系', keywords: '主人 画像 称呼 关系 分量 备注' },
           { id: 'memory', label: '长期记忆', keywords: '记忆 核心记忆 淡忘 烙印 总结' },
           { id: 'learning', label: '表达学习', keywords: '学习 梗 表达 自动采纳 冷却 负反馈' },
@@ -1001,6 +1002,398 @@ window.__ModuleLoader__.load({
               h('span', { style: { color: theme.sub } }, `${b.scope_id} · ${b.latency_ms}ms · ${fmtTime ? fmtTime(b.created_at) : new Date(b.created_at).toLocaleTimeString()}`)
             ))
           )
+        )
+      );
+    }
+
+    function PersonaLabPanel(props) {
+      const { theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols, setMsg, fmtTime, onApplied } = props;
+      const [mode, setMode] = React.useState('chat'); // chat | ab | prompt | backups
+      const [scene, setScene] = React.useState('private');
+      const [busy, setBusy] = React.useState(false);
+      const [errText, setErrText] = React.useState('');
+
+      const [livePersona, setLivePersona] = React.useState('');
+      const [draftPersona, setDraftPersona] = React.useState('');
+      const [roleName, setRoleName] = React.useState('小鲸鱼');
+      const [candidateTpl, setCandidateTpl] = React.useState('');
+      const [scenarios, setScenarios] = React.useState([]);
+      const [selectedIds, setSelectedIds] = React.useState([]);
+      const [customCase, setCustomCase] = React.useState('');
+      const [backups, setBackups] = React.useState([]);
+
+      // Sandbox chat state
+      const [chatHistory, setChatHistory] = React.useState([]); // [{ role, text, segments?, metrics?, elapsed_ms? }]
+      const [chatInput, setChatInput] = React.useState('');
+      const [chatTarget, setChatTarget] = React.useState('draft'); // draft | live
+
+      // A/B eval result
+      const [abResult, setAbResult] = React.useState(null);
+
+      // Full prompt preview
+      const [previewQuery, setPreviewQuery] = React.useState('今天好累啊，干了一天活腰都要断了');
+      const [previewData, setPreviewData] = React.useState(null);
+
+      const labReq = React.useCallback(async (path, opts = {}) => {
+        const res = await fetch('/api/dafeiyu/v1/persona-lab' + path, {
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+          ...opts,
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+        if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
+        return json;
+      }, []);
+
+      const loadMeta = React.useCallback(async (resetDraft = false) => {
+        try {
+          setErrText('');
+          const m = await labReq('/meta');
+          setLivePersona(m.current_persona || '');
+          setRoleName(m.current_role_name || '小鲸鱼');
+          setCandidateTpl(m.candidate_template || '');
+          setBackups(Array.isArray(m.backups) ? m.backups : []);
+          const list = Array.isArray(m.scenarios) ? m.scenarios : [];
+          setScenarios(list);
+          setSelectedIds(prev => (prev.length ? prev : list.slice(0, 5).map(x => x.id)));
+          setDraftPersona(prev => (resetDraft || !prev ? (m.current_persona || '') : prev));
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        }
+      }, [labReq]);
+
+      React.useEffect(() => { loadMeta(true); }, [loadMeta]);
+
+      const pillBtn = (active) => ({
+        padding: '6px 12px',
+        borderRadius: 999,
+        border: '1px solid ' + (active ? theme.accent : theme.border),
+        background: active ? theme.accent : theme.panelStrong,
+        color: active ? '#fff' : theme.text,
+        cursor: 'pointer',
+        fontSize: 12.5,
+        fontWeight: active ? 600 : 500,
+      });
+
+      const scoreColor = (sc) => sc >= 85 ? theme.ok : sc >= 65 ? theme.warn : theme.danger;
+
+      const sendSandbox = async (presetText = null) => {
+        const content = String(presetText !== null ? presetText : chatInput).trim();
+        if (!content || busy) return;
+        const nextMsgs = [...chatHistory, { role: 'user', text: content }];
+        setChatHistory(nextMsgs);
+        if (presetText === null) setChatInput('');
+        setBusy(true);
+        setErrText('');
+        try {
+          const res = await labReq('/chat', {
+            method: 'POST',
+            body: JSON.stringify({
+              persona: chatTarget === 'live' ? livePersona : draftPersona,
+              role_name: roleName,
+              scene,
+              messages: nextMsgs.map(m => ({ role: m.role, text: m.text })),
+            }),
+          });
+          setChatHistory(prev => [...prev, {
+            role: 'assistant',
+            text: res.reply,
+            segments: res.segments || [res.reply],
+            metrics: res.metrics,
+            elapsed_ms: res.elapsed_ms,
+            model: res.model,
+            target: chatTarget,
+          }]);
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const runAB = async () => {
+        const picked = scenarios.filter(s => selectedIds.includes(s.id));
+        if (customCase.trim()) {
+          picked.push({ id: 'custom_1', tag: '自定义题', scene, text: customCase.trim() });
+        }
+        if (!picked.length) { setErrText('请至少勾选 1 条评测用例'); return; }
+        setBusy(true);
+        setErrText('');
+        try {
+          const res = await labReq('/eval', {
+            method: 'POST',
+            body: JSON.stringify({
+              persona_a: livePersona,
+              persona_b: draftPersona,
+              role_name: roleName,
+              scenarios: picked,
+            }),
+          });
+          setAbResult(res);
+          setMsg?.(`A/B 评测完成（共 ${res.count} 题）：当前线上均分 ${res.summary_a?.avg_score} vs 草稿候选均分 ${res.summary_b?.avg_score}`);
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const loadPromptPreview = async () => {
+        setBusy(true);
+        setErrText('');
+        try {
+          const res = await labReq('/preview', {
+            method: 'POST',
+            body: JSON.stringify({
+              persona: draftPersona,
+              role_name: roleName,
+              scene,
+              query: previewQuery,
+            }),
+          });
+          setPreviewData(res);
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const applyDraft = async () => {
+        if (!draftPersona.trim()) { setErrText('草稿人设不能为空'); return; }
+        setBusy(true);
+        setErrText('');
+        try {
+          const res = await labReq('/apply', {
+            method: 'POST',
+            body: JSON.stringify({ persona: draftPersona, role_name: roleName }),
+          });
+          setLivePersona(draftPersona);
+          setBackups(Array.isArray(res.backups) ? res.backups : []);
+          setMsg?.('已自动备份旧人设并应用新草稿到线上！');
+          await onApplied?.();
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const restoreBackup = async (id) => {
+        setBusy(true);
+        setErrText('');
+        try {
+          const res = await labReq('/restore', { method: 'POST', body: JSON.stringify({ id }) });
+          setLivePersona(res.settings?.persona || '');
+          setDraftPersona(res.settings?.persona || '');
+          setBackups(Array.isArray(res.backups) ? res.backups : []);
+          setMsg?.('已恢复到所选人设快照！');
+          await onApplied?.();
+        } catch (err) {
+          setErrText(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const toggleScenario = (id) => {
+        setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+      };
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+        errText && h('div', { style: { ...cardStyle, borderColor: theme.danger, color: theme.danger, padding: '10px 14px', fontSize: 12.5 } }, errText),
+
+        // 顶部草稿编辑器
+        h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+            h('div', null,
+              h('strong', null, '人设实验室（本地完整 Prompt 沙盒 & A/B 评测）'),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, '100% 还原线上静态人设 + 动态生活/记忆/学习注入，使用大肥鱼当前模型试聊，绝不污染 QQ 会话与记忆库')
+            ),
+            badge(`草稿 ${(draftPersona || '').length} 字 / 线上 ${(livePersona || '').length} 字`, theme.accent)
+          ),
+          h('textarea', {
+            style: { ...inputStyle, minHeight: isMobile ? 160 : 190, lineHeight: 1.55, marginTop: 10, fontFamily: 'inherit' },
+            value: draftPersona,
+            onChange: e => setDraftPersona(e.target.value),
+            placeholder: '在这里编辑候选人设草稿进行沙盒试聊或 A/B 对照...',
+          }),
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' } },
+            h('button', { style: btnStyle(false), disabled: busy, onClick: () => { setDraftPersona(livePersona); setMsg?.('已重置为当前线上人设'); } }, '载入当前线上人设'),
+            h('button', { style: btnStyle(false), disabled: busy || !candidateTpl, onClick: () => { setDraftPersona(candidateTpl); setMsg?.('已载入去 AI 味候选模板，可先跑 A/B 对比'); } }, '载入去AI味候选模板'),
+            h('button', { style: btnStyle(true), disabled: busy || draftPersona.trim() === livePersona.trim(), onClick: applyDraft }, '应用草稿到线上（自动备份）'),
+            h('select', { style: { ...inputStyle, width: 130, marginLeft: 'auto' }, value: scene, onChange: e => setScene(e.target.value) },
+              h('option', { value: 'private' }, '场景：QQ 私聊'),
+              h('option', { value: 'group' }, '场景：QQ 群聊')
+            )
+          ),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 } },
+            h('button', { style: pillBtn(mode === 'chat'), onClick: () => setMode('chat') }, '实时沙盒试聊'),
+            h('button', { style: pillBtn(mode === 'ab'), onClick: () => setMode('ab') }, 'A/B 同题对照'),
+            h('button', { style: pillBtn(mode === 'prompt'), onClick: () => { setMode('prompt'); if (!previewData) loadPromptPreview(); } }, '完整 Prompt 透视'),
+            h('button', { style: pillBtn(mode === 'backups'), onClick: () => setMode('backups') }, `快照与回滚 (${backups.length})`)
+          )
+        ),
+
+        // 模式 1：实时沙盒试聊
+        mode === 'chat' && h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+              h('strong', null, '免污染多轮试聊'),
+              h('select', { style: { ...inputStyle, width: 150 }, value: chatTarget, onChange: e => setChatTarget(e.target.value) },
+                h('option', { value: 'draft' }, '测试对象：草稿候选'),
+                h('option', { value: 'live' }, '测试对象：当前线上')
+              )
+            ),
+            h('button', { style: btnStyle(false), disabled: busy || !chatHistory.length, onClick: () => setChatHistory([]) }, '清空对话')
+          ),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+            ...scenarios.slice(0, 6).map(sc => h('button', {
+              key: sc.id,
+              style: { ...btnStyle(false), padding: '4px 9px', fontSize: 11.5 },
+              disabled: busy,
+              onClick: () => sendSandbox(sc.text),
+            }, `${sc.tag}：${sc.text.slice(0, 12)}${sc.text.length > 12 ? '…' : ''}`))
+          ),
+          h('div', { style: { minHeight: 160, maxHeight: 380, overflowY: 'auto', padding: 10, borderRadius: 12, background: theme.bg, border: '1px solid ' + theme.border, display: 'flex', flexDirection: 'column', gap: 10 } },
+            chatHistory.length === 0 && h('div', { style: { color: theme.sub, fontSize: 12.5, textAlign: 'center', padding: '42px 12px' } }, '点上面的快捷测试句，或者在下方输入一句话，看看大肥鱼的真实说话感觉吧～'),
+            ...chatHistory.map((m, idx) => h('div', { key: idx, style: { alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%' } },
+              h('div', { style: { fontSize: 11, color: theme.sub, marginBottom: 3, textAlign: m.role === 'user' ? 'right' : 'left' } },
+                m.role === 'user' ? (scene === 'group' ? '模拟群友' : '主人') : `${roleName} (${m.target === 'live' ? '线上' : '草稿'}${m.elapsed_ms ? ` · ${(m.elapsed_ms / 1000).toFixed(1)}s` : ''})`
+              ),
+              m.role === 'user'
+                ? h('div', { style: { padding: '8px 12px', borderRadius: 12, background: theme.accent, color: '#fff', fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' } }, m.text)
+                : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+                    ...(m.segments || [m.text]).map((seg, si) => h('div', { key: si, style: { padding: '8px 12px', borderRadius: 12, background: theme.panelStrong, border: '1px solid ' + theme.border, fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' } }, seg)),
+                    m.metrics && h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 } },
+                      badge(`自然度 ${m.metrics.score}`, scoreColor(m.metrics.score)),
+                      badge(`${m.metrics.chars}字`),
+                      ...(m.metrics.tags || []).map((t, ti) => badge(t, t.includes('套话') || t.includes('动作') || t.includes('Markdown') ? theme.danger : theme.sub))
+                    )
+                  )
+            ))
+          ),
+          h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
+            h('input', {
+              style: { ...inputStyle, flex: 1 },
+              placeholder: '输入测试消息，回车发送...',
+              value: chatInput,
+              onChange: e => setChatInput(e.target.value),
+              onKeyDown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendSandbox(); } },
+            }),
+            h('button', { style: btnStyle(true), disabled: busy || !chatInput.trim(), onClick: () => sendSandbox() }, busy ? '思考中...' : '发送')
+          )
+        ),
+
+        // 模式 2：A/B 同题对照评测
+        mode === 'ab' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+              h('strong', null, `选择评测用例（已选 ${selectedIds.length} 条，建议 4~6 条速度快）`),
+              h('div', { style: { display: 'flex', gap: 6 } },
+                h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.map(x => x.id)) }, '全选'),
+                h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.slice(0, 5).map(x => x.id)) }, '默认 5 题'),
+                h('button', { style: btnStyle(true), disabled: busy, onClick: runAB }, busy ? 'A/B 评测运行中...' : '开始 A/B 对比评测')
+              )
+            ),
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 6, marginTop: 10 } },
+              ...scenarios.map(sc => h('label', { key: sc.id, style: { display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12.5, padding: '6px 8px', borderRadius: 8, border: '1px solid ' + theme.border, background: selectedIds.includes(sc.id) ? theme.soft : 'transparent', cursor: 'pointer' } },
+                h('input', { type: 'checkbox', checked: selectedIds.includes(sc.id), onChange: () => toggleScenario(sc.id), style: { marginTop: 3 } }),
+                h('span', null, badge(sc.tag), ' ', sc.text)
+              ))
+            ),
+            h('div', { style: { marginTop: 8 } },
+              h('input', { style: inputStyle, placeholder: '可选：额外追加 1 条你自己的测试句...', value: customCase, onChange: e => setCustomCase(e.target.value) })
+            )
+          ),
+
+          abResult && h('div', { style: cardStyle },
+            h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 10, marginBottom: 12 } },
+              h('div', { style: { padding: 12, borderRadius: 10, border: '1px solid ' + theme.border, background: theme.bg } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('strong', null, 'A · 当前线上人设'),
+                  badge(`均分 ${abResult.summary_a?.avg_score}`, scoreColor(abResult.summary_a?.avg_score || 0))
+                ),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } },
+                  `平均 ${abResult.summary_a?.avg_chars} 字 · AI套话 ${abResult.summary_a?.banned_total} 次 · 句号 ${abResult.summary_a?.period_total} 个 · 句末emoji ${abResult.summary_a?.trailing_emoji_rate}%`
+                )
+              ),
+              h('div', { style: { padding: 12, borderRadius: 10, border: '1px solid ' + theme.accent, background: theme.soft } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('strong', null, 'B · 草稿候选人设'),
+                  badge(`均分 ${abResult.summary_b?.avg_score}`, scoreColor(abResult.summary_b?.avg_score || 0))
+                ),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } },
+                  `平均 ${abResult.summary_b?.avg_chars} 字 · AI套话 ${abResult.summary_b?.banned_total} 次 · 句号 ${abResult.summary_b?.period_total} 个 · 句末emoji ${abResult.summary_b?.trailing_emoji_rate}%`
+                )
+              )
+            ),
+            ...(abResult.rows || []).map(row => h('div', { key: row.id, style: { padding: '10px 0', borderTop: '1px solid ' + theme.border } },
+              h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, badge(row.tag), ' ', badge(row.scene === 'group' ? '群聊' : '私聊'), ' ', h('strong', null, row.text)),
+              h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 10 } },
+                h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border } },
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between' } },
+                    h('span', null, 'A · 线上'),
+                    badge(`${row.a?.metrics?.score ?? 0}分`, scoreColor(row.a?.metrics?.score ?? 0))
+                  ),
+                  h('div', { style: { fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' } }, (row.a?.segments || [row.a?.reply]).join('\n—\n')),
+                  h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 } },
+                    ...(row.a?.metrics?.tags || []).map((t, i) => badge(t))
+                  )
+                ),
+                h('div', { style: { padding: 10, borderRadius: 10, background: theme.soft, border: '1px solid ' + theme.border } },
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between' } },
+                    h('span', null, 'B · 草稿'),
+                    badge(`${row.b?.metrics?.score ?? 0}分`, scoreColor(row.b?.metrics?.score ?? 0))
+                  ),
+                  h('div', { style: { fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' } }, (row.b?.segments || [row.b?.reply]).join('\n—\n')),
+                  h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 } },
+                    ...(row.b?.metrics?.tags || []).map((t, i) => badge(t))
+                  )
+                )
+              )
+            ))
+          )
+        ),
+
+        // 模式 3：完整 System Prompt 透视
+        mode === 'prompt' && h('div', { style: cardStyle },
+          h('strong', null, '完整 System Prompt 透视（只读检查每轮真正喂给模型的内容）'),
+          h('div', { style: { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } },
+            h('input', { style: { ...inputStyle, flex: 1, minWidth: 200 }, value: previewQuery, onChange: e => setPreviewQuery(e.target.value), placeholder: '输入模拟用户消息，测试动态记忆/学习召回块...' }),
+            h('button', { style: btnStyle(true), disabled: busy, onClick: loadPromptPreview }, busy ? '拼装中...' : '刷新完整 Prompt')
+          ),
+          previewData && h('div', { style: { marginTop: 10 } },
+            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
+              badge(`静态人设 ${previewData.static_chars} 字`, theme.accent),
+              badge(`动态上下文 ${previewData.dynamic_chars} 字`, theme.ok),
+              badge(`总计 ${previewData.total_chars} 字`),
+              previewData.model_info?.model && badge(`模型 ${previewData.model_info.provider}/${previewData.model_info.model}`)
+            ),
+            h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 4 } }, '一、静态人设段（Prompt Cache 保护区）'),
+            h('pre', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, whiteSpace: 'pre-wrap', maxHeight: 240, overflowY: 'auto' } }, previewData.static_prompt),
+            h('div', { style: { fontSize: 12, color: theme.sub, margin: '8px 0 4px' } }, '二、动态生活 / 记忆 / 学习注入段'),
+            h('pre', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, whiteSpace: 'pre-wrap', maxHeight: 240, overflowY: 'auto' } }, previewData.dynamic_context)
+          )
+        ),
+
+        // 模式 4：快照与回滚
+        mode === 'backups' && h('div', { style: cardStyle },
+          h('strong', null, `人设自动快照备份 · ${backups.length} 份`),
+          h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2, marginBottom: 8 } }, '每次点击「应用草稿到线上」都会自动留档旧人设，随时可一键回滚'),
+          backups.length === 0 && h('div', { style: { fontSize: 12.5, color: theme.sub, padding: '12px 0' } }, '暂无人设快照备份。'),
+          ...backups.map(b => h('div', { key: b.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('div', { style: { fontSize: 12.5 } },
+              h('strong', null, b.label || '人设快照'), ' ',
+              h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `${b.role_name} · ${(b.persona || '').length} 字 · ${fmtTime ? fmtTime(b.created_at) : new Date(b.created_at).toLocaleString()}`)
+            ),
+            h('div', { style: { display: 'flex', gap: 6 } },
+              h('button', { style: btnStyle(false), disabled: busy, onClick: () => { setDraftPersona(b.persona || ''); setMode('chat'); setMsg?.('已载入该快照到草稿区'); } }, '载入草稿'),
+              h('button', { style: btnStyle(true), disabled: busy, onClick: () => restoreBackup(b.id) }, '恢复到线上')
+            )
+          ))
         )
       );
     }
@@ -3481,6 +3874,21 @@ window.__ModuleLoader__.load({
               h('div', { style: { marginTop: 10 } }, h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存全局表达规则'))
             )
           );
+        }
+
+        if (curSub === 'lab') {
+          return h(PersonaLabPanel, {
+            theme,
+            isMobile,
+            cardStyle,
+            inputStyle,
+            btnStyle,
+            badge,
+            gridCols,
+            setMsg,
+            fmtTime,
+            onApplied: load,
+          });
         }
 
         if (curSub === 'owner') {
