@@ -208,8 +208,8 @@ test('DSH bridge scope isolation & admin API snapshot', async () => {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'tieba 平时不挂载防稀释')
       } else if (t.def.name === 'dafeiyu_qq_social') {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'qq_social 平时不挂载防稀释')
-      } else if (t.def.name === 'dafeiyu_phone') {
-        assert.equal(t.opts.when({ agent: ourAgent }), false, 'phone 未启用且没有控制器时默认不挂载')
+      } else if (t.def.name === 'dafeiyu_phone' || t.def.name === 'dafeiyu_phone_task') {
+        assert.equal(t.opts.when({ agent: ourAgent }), false, 'phone/phone_task 未启用且没有控制器时默认不挂载')
       } else {
         assert.equal(t.opts.when({ agent: ourAgent }), true)
       }

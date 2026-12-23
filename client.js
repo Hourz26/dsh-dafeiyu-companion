@@ -1946,6 +1946,16 @@ window.__ModuleLoader__.load({
         phoneMaxActionsPerMin: 20,
         phoneAllowedPkgs: '',
         phoneBlockedPkgs: '',
+        phoneSubagentEnabled: true,
+        phoneScreenOffMode: true,
+        phoneDisplayWidth: 720,
+        phoneDisplayHeight: 1600,
+        phoneMaxSteps: 12,
+        phoneTaskTimeoutSec: 180,
+        phoneVisionBase: 'http://127.0.0.1:3020/v1',
+        phoneVisionKey: '',
+        phoneVisionModel: '',
+        phoneNotifyComplete: true,
         tiebaEnabled: true,
         tiebaBars: '图拉丁, 抗压背锅, 孙笑川',
         tiebaReplyBars: [],
@@ -2021,6 +2031,10 @@ window.__ModuleLoader__.load({
       const [qqCustomFaces, setQqCustomFaces] = React.useState([]);
       const [phoneProbe, setPhoneProbe] = React.useState(null);
       const [phoneSnap, setPhoneSnap] = React.useState(null);
+      const [phoneTaskGoal, setPhoneTaskGoal] = React.useState('');
+      const [phoneTaskApp, setPhoneTaskApp] = React.useState('');
+      const [phoneSubStatus, setPhoneSubStatus] = React.useState(null);
+      const [phoneSubFrame, setPhoneSubFrame] = React.useState(null);
       const [ttsTestText, setTtsTestText] = React.useState('主人晚上好呀，大肥鱼现在会用自己的声音说话啦！');
       const [ttsPreviewUrl, setTtsPreviewUrl] = React.useState('');
       const [ttsTestInfo, setTtsTestInfo] = React.useState('');
@@ -2163,6 +2177,16 @@ window.__ModuleLoader__.load({
             phoneMaxActionsPerMin: s.phone?.max_actions_per_minute ?? 20,
             phoneAllowedPkgs: (s.phone?.allowed_packages || []).join(', '),
             phoneBlockedPkgs: (s.phone?.blocked_packages || []).join(', '),
+            phoneSubagentEnabled: s.phone?.subagent_enabled !== false,
+            phoneScreenOffMode: s.phone?.screen_off_mode !== false,
+            phoneDisplayWidth: s.phone?.display_width ?? 720,
+            phoneDisplayHeight: s.phone?.display_height ?? 1600,
+            phoneMaxSteps: s.phone?.max_steps ?? 12,
+            phoneTaskTimeoutSec: s.phone?.task_timeout_sec ?? 180,
+            phoneVisionBase: s.phone?.vision_api_base || 'http://127.0.0.1:3020/v1',
+            phoneVisionKey: s.phone?.vision_api_key || '',
+            phoneVisionModel: s.phone?.vision_model || '',
+            phoneNotifyComplete: s.phone?.notify_on_complete !== false,
             tiebaEnabled: s.tieba?.enabled !== false,
             tiebaBars: (s.tieba?.bars || ['图拉丁', '抗压背锅', '孙笑川']).join(', '),
             tiebaReplyBars: s.tieba?.autonomous_reply_bars || [],
@@ -2352,6 +2376,16 @@ window.__ModuleLoader__.load({
           max_actions_per_minute: Math.max(1, Number(form.phoneMaxActionsPerMin || 20)),
           allowed_packages: String(form.phoneAllowedPkgs || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
           blocked_packages: String(form.phoneBlockedPkgs || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
+          subagent_enabled: form.phoneSubagentEnabled,
+          screen_off_mode: form.phoneScreenOffMode,
+          display_width: Math.max(360, Math.min(1440, Number(form.phoneDisplayWidth || 720))),
+          display_height: Math.max(640, Math.min(3200, Number(form.phoneDisplayHeight || 1600))),
+          max_steps: Math.max(3, Math.min(30, Number(form.phoneMaxSteps || 12))),
+          task_timeout_sec: Math.max(30, Math.min(600, Number(form.phoneTaskTimeoutSec || 180))),
+          vision_api_base: String(form.phoneVisionBase || '').trim(),
+          vision_api_key: String(form.phoneVisionKey || '').trim(),
+          vision_model: String(form.phoneVisionModel || '').trim(),
+          notify_on_complete: form.phoneNotifyComplete,
         },
         tieba: {
           enabled: form.tiebaEnabled,
@@ -2651,11 +2685,54 @@ window.__ModuleLoader__.load({
               const json = await res.json();
               setPhoneSnap(json);
               setMsg(json.ok ? `已抓取屏幕 · ${json.elements_count || 0} 个界面元素` : `抓取失败：${json.reason || json.error || '未知错误'}`);
-              loadData();
+              load();
             } catch (err) {
               setMsg('抓取屏幕失败：' + String(err?.message || err));
             } finally { setSaving(false); }
           };
+          const refreshPhoneSubagent = async () => {
+            try {
+              const [stRes, frRes] = await Promise.all([
+                fetch(`${API}/phone/subagent/status`, { cache: 'no-store' }),
+                fetch(`${API}/phone/subagent/frame`, { cache: 'no-store' }),
+              ]);
+              const stJson = await stRes.json();
+              const frJson = await frRes.json();
+              if (stJson?.ok) setPhoneSubStatus(stJson);
+              if (frJson?.ok) setPhoneSubFrame(frJson.frame || null);
+            } catch (err) {
+              setMsg('读取子 Agent 状态失败：' + String(err?.message || err));
+            }
+          };
+          const startPhoneSubTask = async () => {
+            if (!phoneTaskGoal.trim()) return;
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/subagent/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ goal: phoneTaskGoal.trim(), app: phoneTaskApp.trim() }),
+              });
+              const json = await res.json();
+              setMsg(json.ok ? `已派发后台虚拟屏任务：${json.task_id}` : `派发失败：${json.reason || json.error || '未知错误'}`);
+              if (json.ok) setPhoneTaskGoal('');
+              await refreshPhoneSubagent();
+            } catch (err) {
+              setMsg('派发失败：' + String(err?.message || err));
+            } finally { setSaving(false); }
+          };
+          const cancelPhoneSubTask = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/subagent/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              const json = await res.json();
+              setMsg(json.ok ? '已取消后台手机任务' : `取消失败：${json.reason || json.error}`);
+              await refreshPhoneSubagent();
+            } finally { setSaving(false); }
+          };
+          const subSummary = phoneSubStatus || data?.phone_subagent || {};
+          const activeSubTask = subSummary.active_task || null;
+          const recentSubTasks = subSummary.recent_tasks || [];
           const recentPhone = data?.phone_status?.recent_actions || [];
           return h('div', null,
             h('div', { style: cardStyle },
@@ -2669,20 +2746,82 @@ window.__ModuleLoader__.load({
                 checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive'),
                 field('每分钟最大操作次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 120, value: form.phoneMaxActionsPerMin, onChange: e => patchForm('phoneMaxActionsPerMin', e.target.value) })),
                 field('ADB 可执行文件路径', h('input', { style: inputStyle, value: form.phoneAdbPath, onChange: e => patchForm('phoneAdbPath', e.target.value), placeholder: 'adb' })),
-                field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '127.0.0.1:5555' })),
-                field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mm, tv.danmaku.bili' })),
+                field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '172.28.0.1:5555' })),
+                field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mobileqq, tv.danmaku.bili, com.baidu.tieba' })),
                 field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) }))
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
                 h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存手机操控配置'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneProbe }, '探测本地 ADB 连接'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/phone/action', { action: 'wake' }, '唤醒屏幕') }, '亮屏唤醒'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneObserve }, '抓取当前屏幕预览')
+                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneObserve }, '抓取主屏预览')
               ),
               phoneProbe && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
                 phoneProbe.ok
                   ? `已连接 ${phoneProbe.serial} · 分辨率 ${phoneProbe.screen?.width}×${phoneProbe.screen?.height} · 电源 ${phoneProbe.wakefulness} · 前台 ${phoneProbe.foreground}`
                   : `未连接：${phoneProbe.error || '请确认本地 ADB 服务已开启'}`
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                h('strong', null, '后台虚拟屏子 Agent · 独立视觉模型'),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  badge(form.phoneScreenOffMode ? '息屏无打扰模式' : '普通虚拟屏', theme.accent),
+                  badge(form.phoneVisionModel ? `视觉模型：${form.phoneVisionModel}` : '未填视觉模型', form.phoneVisionModel ? theme.ok : theme.warn)
+                )
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 4, lineHeight: 1.6 } },
+                '参考 DSH-Go 不打扰模式：通过 app_process64 创建独立无头虚拟屏，息屏时保持物理 OLED 黑屏运行、任务完成后自动恢复休眠；由独立视觉模型多步自主执行，不阻塞或污染大肥鱼主聊天。'
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
+                checkRow('启用后台虚拟屏子 Agent (dafeiyu_phone_task)', 'phoneSubagentEnabled'),
+                checkRow('息屏后台运行 · 保持物理屏黑屏并在结束后恢复休眠', 'phoneScreenOffMode'),
+                checkRow('任务完成后主动通过 QQ 汇报结果', 'phoneNotifyComplete'),
+                field('视觉模型名称 (Model ID)', h('input', { style: inputStyle, value: form.phoneVisionModel, onChange: e => patchForm('phoneVisionModel', e.target.value), placeholder: '如 qwen2.5-vl-72b / gpt-4o / gemini-2.5-flash' })),
+                field('视觉模型 API Base URL (OpenAI 兼容)', h('input', { style: inputStyle, value: form.phoneVisionBase, onChange: e => patchForm('phoneVisionBase', e.target.value), placeholder: 'http://127.0.0.1:3020/v1 或外部 VLM 地址' })),
+                field('视觉模型 API Key', h('input', { style: inputStyle, type: 'password', value: form.phoneVisionKey, onChange: e => patchForm('phoneVisionKey', e.target.value), placeholder: '填写对应接口 Key' })),
+                field('单任务最大步数 (3~30)', h('input', { style: inputStyle, type: 'number', min: 3, max: 30, value: form.phoneMaxSteps, onChange: e => patchForm('phoneMaxSteps', e.target.value) })),
+                field('任务超时时间 · 秒 (30~600)', h('input', { style: inputStyle, type: 'number', min: 30, max: 600, value: form.phoneTaskTimeoutSec, onChange: e => patchForm('phoneTaskTimeoutSec', e.target.value) })),
+                field('虚拟屏宽 × 高 (推荐 720 × 1600)', h('div', { style: { display: 'flex', gap: 6 } },
+                  h('input', { style: inputStyle, type: 'number', min: 360, max: 1440, value: form.phoneDisplayWidth, onChange: e => patchForm('phoneDisplayWidth', e.target.value) }),
+                  h('input', { style: inputStyle, type: 'number', min: 640, max: 3200, value: form.phoneDisplayHeight, onChange: e => patchForm('phoneDisplayHeight', e.target.value) })
+                ))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存子 Agent 与视觉模型配置'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: refreshPhoneSubagent }, '刷新子 Agent 状态与画面'),
+                activeSubTask && h('button', { style: btnStyle(false, true), disabled: saving, onClick: cancelPhoneSubTask }, '急停当前后台任务')
+              ),
+              h('div', { style: { ...gridCols('2fr 1fr auto'), marginTop: 12, paddingTop: 12, borderTop: '1px dashed ' + theme.border } },
+                h('input', { style: inputStyle, placeholder: '测试派发后台任务，如：打开B站看看首页前三条视频标题', value: phoneTaskGoal, onChange: e => setPhoneTaskGoal(e.target.value) }),
+                h('input', { style: inputStyle, placeholder: '初始应用（可选：B站/贴吧/QQ/设置）', value: phoneTaskApp, onChange: e => setPhoneTaskApp(e.target.value) }),
+                h('button', { style: btnStyle(true), disabled: saving || !phoneTaskGoal.trim(), onClick: startPhoneSubTask }, '后台派单')
+              ),
+              activeSubTask && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.soft, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
+                h('strong', null, `正在运行：${activeSubTask.goal}`), ' ',
+                badge(`第 ${activeSubTask.step}/${activeSubTask.max_steps} 步`, theme.accent), ' ',
+                activeSubTask.physical_screen_off && badge('物理屏保持黑屏', theme.ok),
+                ...(activeSubTask.steps || []).slice(-5).map((st, idx) => h('div', { key: idx, style: { color: theme.sub, marginTop: 3 } },
+                  `#${st.step} [${st.action}] ${st.detail}`
+                ))
+              ),
+              phoneSubFrame?.dataUrl && h('div', { style: { marginTop: 12, ...gridCols('220px 1fr'), alignItems: 'start' } },
+                h('img', { src: phoneSubFrame.dataUrl, alt: '后台虚拟屏最新画面', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } }),
+                h('div', { style: { fontSize: 12, color: theme.sub, lineHeight: 1.7 } },
+                  h('div', null, h('strong', { style: { color: theme.text } }, '后台虚拟屏最新截帧')),
+                  h('div', null, `任务：${phoneSubFrame.taskId} · 第 ${phoneSubFrame.step} 步`),
+                  h('div', null, `分辨率：${phoneSubFrame.width}×${phoneSubFrame.height} · 识别到 ${phoneSubFrame.elementsCount || 0} 个无障碍控件`),
+                  h('div', null, `抓取时间：${fmtTime(phoneSubFrame.at)}`)
+                )
+              ),
+              recentSubTasks.length > 0 && h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
+                h('strong', { style: { fontSize: 12.5 } }, `最近后台任务记录 (${recentSubTasks.length})`),
+                ...recentSubTasks.slice(0, 5).map(t => h('div', { key: t.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                  badge(t.status, t.status === 'completed' ? theme.ok : t.status === 'failed' ? theme.danger : theme.warn), ' ',
+                  h('strong', null, t.goal), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11 } }, `(${t.step} 步 · ${fmtTime(t.started_at)})`),
+                  t.summary && h('div', { style: { color: theme.sub, marginTop: 2 } }, t.summary)
+                ))
               )
             ),
             phoneSnap && phoneSnap.ok && h('div', { style: cardStyle },

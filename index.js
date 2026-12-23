@@ -12,6 +12,7 @@ import { TiebaReader } from './lib/tieba-reader.mjs'
 import { StickerEngine } from './lib/sticker-engine.mjs'
 import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
+import { PhoneSubAgent } from './lib/phone-subagent.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
@@ -45,6 +46,25 @@ export async function apply(ctx, config = {}) {
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
+  const phoneSubAgent = new PhoneSubAgent({
+    store,
+    phoneController,
+    logger,
+    onTaskComplete: async task => {
+      const targetQq = task.requesterQq || store.getSettings().onebot?.owner_qq || ''
+      const statusLabel = task.status === 'completed' ? '已完成' : task.status === 'cancelled' ? '已取消' : '未完成'
+      const text = `【后台手机任务${statusLabel}】${task.goal}\n${task.summary || task.error || ''}（共 ${task.step} 步）`.trim()
+      if (targetQq) {
+        try { store.appendTimeline({ target_qq: targetQq, role: 'assistant', content: text }) } catch {}
+        if (onebot.connected) {
+          await onebot.sendPrivateText(targetQq, text).catch(() => {})
+          if (task.sendFinalScreenshot && task.finalImageBase64) {
+            await onebot.sendPrivateImage(targetQq, Buffer.from(task.finalImageBase64, 'base64')).catch(() => {})
+          }
+        }
+      }
+    },
+  })
 
   // 独立五阶段记忆引擎（向量 + 图谱 + 生命周期衰减 + 混合召回 + 诊断）
   const initSettings = store.getSettings()
@@ -145,6 +165,7 @@ export async function apply(ctx, config = {}) {
     stickerEngine,
     ttsEngine,
     phoneController,
+    phoneSubAgent,
     onebot,
     onManualStickerSent: (type, id) => pipeline?.noteManualStickerSent?.(type, id),
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
@@ -197,7 +218,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, phoneSubAgent, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
@@ -217,6 +238,7 @@ export async function apply(ctx, config = {}) {
     pipeline.dispose()
     onebot.stop()
     admin.dispose()
+    await phoneSubAgent.dispose().catch(() => {})
     await bridge.dispose()
     await memoryAdapter.close().catch(() => {})
     await learningAdapter.close().catch(() => {})
