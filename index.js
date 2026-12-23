@@ -66,7 +66,7 @@ export async function apply(ctx, config = {}) {
       summaryProvider: {
         baseUrl: String(initSettings.memory?.summary_api_base || embBase).replace(/\/+$/, ''),
         apiKey: String(initSettings.memory?.summary_api_key || embKey),
-        model: String(initSettings.memory?.summary_model || 'hy4flash-free'),
+        model: String(initSettings.memory?.summary_model || 'hy4flash'),
         useJsonMode: false,
         timeoutMs: 60000,
       },
