@@ -451,6 +451,810 @@ window.__ModuleLoader__.load({
       return isMobile;
     }
 
+    const V5_TYPE_META = {
+      all: { label: '全部', color: '#2563eb' },
+      preference: { label: '💗 偏好', color: '#d97706' },
+      plan: { label: '📅 计划', color: '#0284c7' },
+      fact: { label: '💡 事实', color: '#2563eb' },
+      episode: { label: '🌿 经历', color: '#15803d' },
+      meme: { label: '🎭 梗/称呼', color: '#9333ea' },
+      profile: { label: '👤 画像', color: '#0f766e' },
+      core_rule: { label: '📌 规则', color: '#dc2626' },
+    };
+
+    function MemoryWorkbenchPanel(props) {
+      const {
+        theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols,
+        saving, setMsg, fmtTime, data, postApi,
+        memPageState, loadMemoriesPage,
+        memKindFilter, setMemKindFilter, memSearch, setMemSearch, memPageSize, setMemPageSize,
+        newCoreLabel, setNewCoreLabel, newCoreContent, setNewCoreContent,
+        newMemKind, setNewMemKind, newMemText, setNewMemText, newMemImprint, setNewMemImprint,
+      } = props;
+
+      const ownerQq = data?.settings?.onebot?.owner_qq || '';
+      const defaultSessionId = ownerQq ? `dafeiyu-qq-private-${ownerQq}` : 'global';
+
+      const [view, setView] = React.useState('vault');        // vault | recall | graph | settings
+      const [vaultSource, setVaultSource] = React.useState('v5'); // v5 | legacy
+      const [busy, setBusy] = React.useState(false);
+      const [errBanner, setErrBanner] = React.useState('');
+
+      const [health, setHealth] = React.useState(null);
+      const [cfg, setCfg] = React.useState(null);
+      const [v5Items, setV5Items] = React.useState([]);
+      const [v5Type, setV5Type] = React.useState('all');
+      const [v5Keyword, setV5Keyword] = React.useState('');
+      const [showAddV5, setShowAddV5] = React.useState(false);
+      const [addV5Type, setAddV5Type] = React.useState('preference');
+      const [addV5Text, setAddV5Text] = React.useState('');
+      const [addV5Locked, setAddV5Locked] = React.useState(false);
+
+      const [recallQuery, setRecallQuery] = React.useState('');
+      const [recallSession, setRecallSession] = React.useState(defaultSessionId);
+      const [recallRes, setRecallRes] = React.useState(null);
+
+      const [graphData, setGraphData] = React.useState({ nodes: [], edges: [] });
+      const [graphMode, setGraphMode] = React.useState('2d');
+      const graphCanvasRef = React.useRef(null);
+
+      const [traces, setTraces] = React.useState([]);
+
+      React.useEffect(() => {
+        if (defaultSessionId && !recallSession) setRecallSession(defaultSessionId);
+      }, [defaultSessionId]);
+
+      const memReq = React.useCallback(async (path, opts = {}) => {
+        const res = await fetch('/api/memory' + path, {
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+          ...opts,
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+        if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
+        return json;
+      }, []);
+
+      const refreshOverview = React.useCallback(async () => {
+        try {
+          setErrBanner('');
+          const [hData, cData, itemData] = await Promise.all([
+            memReq('/health'),
+            memReq('/config'),
+            memReq('/items?personaId=default&layer=dynamic&status=active&limit=100' + (v5Keyword.trim() ? '&keyword=' + encodeURIComponent(v5Keyword.trim()) : '')),
+          ]);
+          setHealth(hData || null);
+          setCfg(cData || null);
+          setV5Items(Array.isArray(itemData?.items) ? itemData.items : []);
+        } catch (err) {
+          setErrBanner('记忆引擎接口暂未就绪：' + String(err?.message || err));
+        }
+      }, [memReq, v5Keyword]);
+
+      React.useEffect(() => { refreshOverview(); }, [refreshOverview]);
+
+      React.useEffect(() => {
+        if (view === 'graph') {
+          memReq('/graph?personaId=default&maxNodes=60')
+            .then(g => setGraphData({ nodes: g?.nodes || [], edges: g?.edges || [] }))
+            .catch(err => setErrBanner('图谱加载失败：' + String(err?.message || err)));
+        } else if (view === 'settings') {
+          memReq('/traces?personaId=default&limit=15')
+            .then(t => setTraces(Array.isArray(t?.traces) ? t.traces : []))
+            .catch(() => {});
+        }
+      }, [view, memReq]);
+
+      // 2D/3D 知识图谱纯 Canvas 渲染（自适应当前明暗主题）
+      React.useEffect(() => {
+        if (view !== 'graph') return;
+        const canvas = graphCanvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        const width = canvas.clientWidth || 560;
+        const height = canvas.clientHeight || 340;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const nodes = (graphData.nodes || []).map((n, idx, arr) => {
+          const angle = (idx / Math.max(1, arr.length)) * Math.PI * 2;
+          const phi = Math.acos(1 - (2 * (idx + 0.5)) / Math.max(1, arr.length));
+          const r = Math.min(width, height) * 0.34;
+          return {
+            ...n,
+            x2d: width / 2 + Math.cos(angle) * r,
+            y2d: height / 2 + Math.sin(angle) * r,
+            x3d: r * Math.sin(phi) * Math.cos(angle),
+            y3d: r * Math.cos(phi),
+            z3d: r * Math.sin(phi) * Math.sin(angle),
+          };
+        });
+        const edges = graphData.edges || [];
+        let rotY = 0.45;
+        let rotX = 0.25;
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        const edgeColor = theme.isDark ? 'rgba(148, 197, 255, 0.32)' : 'rgba(37, 99, 235, 0.28)';
+        const relColor = theme.isDark ? 'rgba(203, 213, 225, 0.78)' : 'rgba(51, 65, 85, 0.78)';
+        const labelColor = theme.text;
+        const nodeFill = theme.accent;
+
+        const project = (n) => {
+          if (graphMode === '2d') return { x: n.x2d, y: n.y2d, scale: 1 };
+          const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+          const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+          const x1 = n.x3d * cosY - n.z3d * sinY;
+          const z1 = n.x3d * sinY + n.z3d * cosY;
+          const y2 = n.y3d * cosX - z1 * sinX;
+          const z2 = n.y3d * sinX + z1 * cosX;
+          const fov = 340;
+          const scale = fov / (fov + z2 + 160);
+          return { x: width / 2 + x1 * scale, y: height / 2 + y2 * scale, scale };
+        };
+
+        const draw = () => {
+          ctx.clearRect(0, 0, width, height);
+          if (!nodes.length) {
+            ctx.fillStyle = theme.sub;
+            ctx.font = '13px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('暂无图谱实体，聊几轮并执行总结后会自动生成', width / 2, height / 2);
+            return;
+          }
+          const proj = new Map();
+          for (const n of nodes) proj.set(n.id, project(n));
+
+          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = edgeColor;
+          for (const e of edges) {
+            const a = proj.get(e.source);
+            const b = proj.get(e.target);
+            if (!a || !b) continue;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.fillStyle = relColor;
+            ctx.font = '11px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(String(e.relation || ''), (a.x + b.x) / 2, (a.y + b.y) / 2 - 4);
+          }
+
+          const sorted = [...nodes].sort((a, b) => proj.get(a.id).scale - proj.get(b.id).scale);
+          for (const n of sorted) {
+            const p = proj.get(n.id);
+            const radius = Math.max(5, Math.min(13, (5.5 + (n.weight || 1) * 1.2) * p.scale));
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = nodeFill;
+            ctx.fill();
+            ctx.fillStyle = labelColor;
+            ctx.font = `${Math.max(11, Math.round(12 * p.scale))}px system-ui, -apple-system, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(String(n.name || ''), p.x, p.y - radius - 6);
+          }
+        };
+
+        const onDown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
+        const onUp = () => { dragging = false; };
+        const onMove = (e) => {
+          if (!dragging || graphMode !== '3d') return;
+          rotY += (e.clientX - lastX) * 0.01;
+          rotX += (e.clientY - lastY) * 0.01;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          draw();
+        };
+        canvas.addEventListener('pointerdown', onDown);
+        window.addEventListener('pointerup', onUp);
+        canvas.addEventListener('pointermove', onMove);
+        draw();
+        return () => {
+          canvas.removeEventListener('pointerdown', onDown);
+          window.removeEventListener('pointerup', onUp);
+          canvas.removeEventListener('pointermove', onMove);
+        };
+      }, [view, graphData, graphMode, theme]);
+
+      const pillBtn = (active, color) => ({
+        padding: '5px 12px',
+        borderRadius: 999,
+        border: '1px solid ' + (active ? (color || theme.accent) : theme.border),
+        background: active ? (color || theme.accent) : theme.panelStrong,
+        color: active ? '#fff' : theme.text,
+        fontSize: 12,
+        fontWeight: active ? 600 : 500,
+        cursor: 'pointer',
+        whiteSpace: 'nowrap',
+      });
+
+      const runSummarize = async () => {
+        setBusy(true);
+        try {
+          const r = await memReq('/summarize', { method: 'POST', body: JSON.stringify({ personaId: 'default' }) });
+          setMsg(`智能总结完成：处理 ${r?.processedTurns || 0} 轮，新增记忆 ${r?.createdMemories || 0} 条，图谱边 +${r?.extractedEdges || 0}`);
+          await refreshOverview();
+        } catch (err) {
+          setMsg('智能总结失败：' + String(err?.message || err));
+        } finally { setBusy(false); }
+      };
+
+      const runMaintenance = async () => {
+        setBusy(true);
+        try {
+          const r = await memReq('/maintenance', { method: 'POST', body: JSON.stringify({}) });
+          setMsg(`维护完成：衰减 ${r?.decayed || 0}、归档 ${r?.archived || 0}、合并 ${r?.merged || 0}、清理孤立实体 ${r?.prunedEntities || 0}`);
+          await refreshOverview();
+        } catch (err) {
+          setMsg('维护失败：' + String(err?.message || err));
+        } finally { setBusy(false); }
+      };
+
+      const runSyncLegacy = async () => {
+        setBusy(true);
+        try {
+          await postApi('/memories/sync-v5', {}, '同步旧库个人记忆至智能引擎');
+          await refreshOverview();
+        } finally { setBusy(false); }
+      };
+
+      const filteredV5 = v5Type === 'all' ? v5Items : v5Items.filter(it => it.memoryType === v5Type);
+      const v5Counts = v5Items.reduce((acc, it) => {
+        acc[it.memoryType] = (acc[it.memoryType] || 0) + 1;
+        return acc;
+      }, {});
+
+      // 旧库（贴吧 + 历史）数据准备
+      const memKinds = [
+        { key: 'all', label: '全部', color: theme.accent },
+        { key: 'tieba', label: '🐾 贴吧见闻', color: theme.accent2 || theme.accent },
+        { key: 'fact', label: '💡 事实', color: theme.accent },
+        { key: 'experience', label: '🌿 经历', color: theme.ok },
+        { key: 'preference', label: '💗 偏好', color: theme.warn },
+        { key: 'milestone', label: '🏆 里程碑', color: theme.warn },
+      ];
+      const kindMetaMap = Object.fromEntries(memKinds.map(k => [k.key, k]));
+      const fallbackAllMems = data?.memories || [];
+      const memCounts = memPageState.counts || data?.memory_counts || { total: fallbackAllMems.length };
+      const usingServerPage = Array.isArray(memPageState.items);
+      const fallbackFiltered = memKindFilter === 'all' ? fallbackAllMems : fallbackAllMems.filter(m => (m.kind || 'fact') === memKindFilter);
+      const visibleMems = usingServerPage ? memPageState.items : fallbackFiltered.slice(0, memPageSize);
+      const curMemPage = usingServerPage ? memPageState.page : 1;
+      const totalMemCount = usingServerPage ? memPageState.total : fallbackFiltered.length;
+      const totalMemPages = usingServerPage ? Math.max(1, memPageState.totalPages) : Math.max(1, Math.ceil(fallbackFiltered.length / memPageSize));
+      const tiebaMemLink = (src) => {
+        const s = String(src || '');
+        const tidM = /tid:(\d+)/.exec(s);
+        if (!tidM) return '';
+        const pidM = /pid:(\d+)/.exec(s);
+        return pidM ? `https://tieba.baidu.com/p/${tidM[1]}?pid=${pidM[1]}#${pidM[1]}` : `https://tieba.baidu.com/p/${tidM[1]}`;
+      };
+
+      return h('div', null,
+        // 顶部统一概览与视图切换栏
+        h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('span', { style: { width: 8, height: 8, borderRadius: 999, background: cfg?.enabled !== false ? theme.ok : theme.sub, display: 'inline-block' } }),
+              h('strong', { style: { fontSize: 15 } }, '智能记忆引擎'),
+              health && badge(`核心 ${health.pinnedMemories ?? 0}`, theme.accent),
+              health && badge(`动态 ${health.activeMemories ?? 0}`, theme.ok),
+              health && badge(`图谱 ${health.entityCount ?? 0} 节点`, theme.sub),
+              health?.embeddingModel && badge(`${health.embeddingModel}${health.embeddingDim ? ' · ' + health.embeddingDim + 'd' : ''}`, theme.sub),
+              health && (health.pendingTurns > 0) && badge(`待总结 ${health.pendingTurns} 轮`, theme.warn)
+            ),
+            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              h('button', { style: btnStyle(false), disabled: busy || saving, onClick: runSummarize }, '✨ 立即总结'),
+              h('button', { style: btnStyle(false), disabled: busy || saving, onClick: runMaintenance }, '🧹 维护'),
+              h('button', { style: btnStyle(false), disabled: busy, onClick: refreshOverview }, '🔄')
+            )
+          ),
+          errBanner && h('div', { style: { marginTop: 10, padding: '8px 10px', borderRadius: 10, background: theme.soft, color: theme.warn, fontSize: 12 } }, errBanner),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
+            ...[
+              { id: 'vault', label: '📌 记忆库' },
+              { id: 'recall', label: '🔍 召回测试' },
+              { id: 'graph', label: '🕸️ 知识图谱' },
+              { id: 'settings', label: '⚙️ 引擎与诊断' },
+            ].map(t => h('button', {
+              key: t.id,
+              style: pillBtn(view === t.id),
+              onClick: () => setView(t.id),
+            }, t.label))
+          )
+        ),
+
+        // 视图 1：统一记忆库（核心记忆 + 智能/旧库单轨切换）
+        view === 'vault' && h('div', null,
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, '常驻核心记忆'),
+              h('span', { style: { fontSize: 11.5, color: theme.sub } }, '永不衰减 · 自动双向同步至智能引擎')
+            ),
+            ...(data?.core_memory || []).map(c => h('div', {
+              key: c.id,
+              style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 13 },
+            },
+              h('div', { style: { minWidth: 0, lineHeight: 1.5 } }, h('strong', null, c.label + '：'), c.content),
+              h('button', {
+                style: { ...btnStyle(false, true), minHeight: 30, padding: '4px 10px', flexShrink: 0 },
+                disabled: saving,
+                onClick: async () => { await postApi('/core-memory', { operation: 'delete', id: c.id }, '删除核心记忆'); refreshOverview(); },
+              }, '删')
+            )),
+            !(data?.core_memory || []).length && h('div', { style: { fontSize: 12, color: theme.sub, padding: '6px 0' } }, '暂无常驻核心记忆'),
+            h('div', { style: { ...gridCols('1fr 2fr auto'), marginTop: 10 } },
+              h('input', { style: inputStyle, placeholder: '标签（如：少用emoji）', value: newCoreLabel, onChange: e => setNewCoreLabel(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '常驻核心记忆内容...', value: newCoreContent, onChange: e => setNewCoreContent(e.target.value) }),
+              h('button', {
+                style: btnStyle(true),
+                disabled: saving || !newCoreLabel.trim() || !newCoreContent.trim(),
+                onClick: async () => {
+                  await postApi('/core-memory', { label: newCoreLabel.trim(), content: newCoreContent.trim() }, '添加核心记忆');
+                  setNewCoreLabel('');
+                  setNewCoreContent('');
+                  refreshOverview();
+                },
+              }, '保存')
+            )
+          ),
+
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 } },
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('button', { style: pillBtn(vaultSource === 'v5'), onClick: () => setVaultSource('v5') }, `✨ 智能动态记忆 (${v5Items.length})`),
+                h('button', { style: pillBtn(vaultSource === 'legacy'), onClick: () => { setVaultSource('legacy'); loadMemoriesPage({ page: 1 }); } }, `🐾 贴吧与旧记忆 (${memCounts.total ?? fallbackAllMems.length})`)
+              ),
+              vaultSource === 'v5'
+                ? h('button', { style: btnStyle(false), onClick: () => setShowAddV5(v => !v) }, showAddV5 ? '收起表单' : '＋ 手动记录')
+                : h('button', { style: btnStyle(false), disabled: saving, onClick: async () => { await postApi('/memories/consolidate', {}, '手动执行旧库总结'); loadMemoriesPage({ page: 1 }); } }, '✨ 旧库总结')
+            ),
+
+            // 1A: 智能动态记忆列表
+            vaultSource === 'v5' && h('div', null,
+              showAddV5 && h('div', { style: { padding: 12, borderRadius: 12, background: theme.soft, border: '1px solid ' + theme.border, marginBottom: 12 } },
+                h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                  h('select', { style: { ...inputStyle, width: 125, flex: 'none' }, value: addV5Type, onChange: e => setAddV5Type(e.target.value) },
+                    h('option', { value: 'preference' }, '💗 偏好'),
+                    h('option', { value: 'plan' }, '📅 计划'),
+                    h('option', { value: 'fact' }, '💡 事实'),
+                    h('option', { value: 'episode' }, '🌿 经历'),
+                    h('option', { value: 'meme' }, '🎭 梗/称呼'),
+                    h('option', { value: 'profile' }, '👤 画像')
+                  ),
+                  h('input', {
+                    style: { ...inputStyle, flex: 1, minWidth: 180 },
+                    placeholder: '写入一条新的智能记忆（自动向量化）...',
+                    value: addV5Text,
+                    onChange: e => setAddV5Text(e.target.value),
+                  }),
+                  h('label', { style: { fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' } },
+                    h('input', { type: 'checkbox', checked: addV5Locked, onChange: e => setAddV5Locked(e.target.checked) }),
+                    '🔒 永不衰减'
+                  ),
+                  h('button', {
+                    style: btnStyle(true),
+                    disabled: busy || !addV5Text.trim(),
+                    onClick: async () => {
+                      setBusy(true);
+                      try {
+                        await memReq('/items', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            layer: 'dynamic',
+                            memoryType: addV5Type,
+                            personaId: 'default',
+                            channel: 'qq',
+                            sessionId: defaultSessionId,
+                            userId: ownerQq ? `qq:${ownerQq}` : null,
+                            content: addV5Text.trim(),
+                            isLocked: addV5Locked,
+                          }),
+                        });
+                        setAddV5Text('');
+                        setAddV5Locked(false);
+                        setShowAddV5(false);
+                        setMsg('已写入智能记忆并生成向量');
+                        await refreshOverview();
+                      } catch (err) {
+                        setMsg('写入失败：' + String(err?.message || err));
+                      } finally { setBusy(false); }
+                    },
+                  }, '保存')
+                )
+              ),
+
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                ...Object.entries(V5_TYPE_META).map(([k, meta]) => {
+                  const cnt = k === 'all' ? v5Items.length : (v5Counts[k] || 0);
+                  if (k !== 'all' && cnt === 0) return null;
+                  return h('button', { key: k, style: pillBtn(v5Type === k, meta.color), onClick: () => setV5Type(k) }, `${meta.label} (${cnt})`);
+                })
+              ),
+
+              h('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
+                h('input', {
+                  style: { ...inputStyle, flex: 1 },
+                  placeholder: '按关键词检索智能记忆...',
+                  value: v5Keyword,
+                  onChange: e => setV5Keyword(e.target.value),
+                  onKeyDown: e => { if (e.key === 'Enter') refreshOverview(); },
+                }),
+                h('button', { style: btnStyle(false), onClick: refreshOverview }, '搜索'),
+                v5Keyword && h('button', { style: btnStyle(false), onClick: () => setV5Keyword('') }, '清空')
+              ),
+
+              !filteredV5.length
+                ? h('div', { style: { fontSize: 12.5, color: theme.sub, padding: '16px 4px', textAlign: 'center' } },
+                    '当前还没有智能动态记忆。聊几轮后会自动总结，也可以去「⚙️ 引擎与诊断」一键同步旧库个人记忆。'
+                  )
+                : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 460, overflowY: 'auto', paddingRight: 2 } },
+                    ...filteredV5.map(it => {
+                      const meta = V5_TYPE_META[it.memoryType] || V5_TYPE_META.fact;
+                      const pct = Math.round(Math.max(0, Math.min(1, Number(it.strength ?? 1))) * 100);
+                      return h('div', {
+                        key: it.id,
+                        style: {
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          background: theme.panelStrong,
+                          border: '1px solid ' + theme.border,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 10,
+                        },
+                      },
+                        h('div', { style: { minWidth: 0, flex: 1 } },
+                          h('div', { style: { fontSize: 13, lineHeight: 1.55, wordBreak: 'break-word' } }, it.content),
+                          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 11.5, color: theme.sub } },
+                            badge(meta.label, meta.color),
+                            badge(`生命 ${pct}%`, pct >= 60 ? theme.ok : theme.warn),
+                            it.isLocked && badge('🔒 已锁定', theme.accent),
+                            it.accessCount > 0 && h('span', null, `命中 ${it.accessCount} 次`),
+                            it.createdAt && h('span', null, fmtTime(it.createdAt))
+                          )
+                        ),
+                        h('div', { style: { display: 'flex', gap: 6, flexShrink: 0 } },
+                          h('button', {
+                            style: { ...btnStyle(false), minHeight: 30, padding: '4px 9px', fontSize: 11.5 },
+                            disabled: busy,
+                            title: it.isLocked ? '取消锁定' : '锁定永不衰减',
+                            onClick: async () => {
+                              setBusy(true);
+                              try {
+                                await memReq('/items', {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    id: it.id,
+                                    layer: it.layer,
+                                    memoryType: it.memoryType,
+                                    personaId: it.personaId,
+                                    sessionId: it.sessionId,
+                                    userId: it.userId,
+                                    content: it.content,
+                                    isLocked: !it.isLocked,
+                                  }),
+                                });
+                                await refreshOverview();
+                              } finally { setBusy(false); }
+                            },
+                          }, it.isLocked ? '🔓' : '🔒'),
+                          h('button', {
+                            style: { ...btnStyle(false, true), minHeight: 30, padding: '4px 9px', fontSize: 11.5 },
+                            disabled: busy,
+                            onClick: async () => {
+                              setBusy(true);
+                              try {
+                                await memReq('/items/' + encodeURIComponent(it.id), { method: 'DELETE' });
+                                await refreshOverview();
+                              } finally { setBusy(false); }
+                            },
+                          }, '删')
+                        )
+                      );
+                    })
+                  )
+            ),
+
+            // 1B: 贴吧与历史旧记忆列表
+            vaultSource === 'legacy' && h('div', null,
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                ...memKinds.map(k => {
+                  const cnt = k.key === 'all' ? (memCounts.total ?? fallbackAllMems.length) : (memCounts[k.key] ?? 0);
+                  return h('button', { key: k.key, style: pillBtn(memKindFilter === k.key, k.color), onClick: () => setMemKindFilter(k.key) }, `${k.label} (${cnt})`);
+                })
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
+                h('input', {
+                  style: { ...inputStyle, flex: 1, minWidth: 160 },
+                  placeholder: '搜索贴吧或旧记忆关键词...',
+                  value: memSearch,
+                  onChange: e => setMemSearch(e.target.value),
+                  onKeyDown: e => { if (e.key === 'Enter') loadMemoriesPage({ q: memSearch, page: 1 }); },
+                }),
+                h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => loadMemoriesPage({ q: memSearch, page: 1 }) }, '搜索'),
+                memSearch && h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => { setMemSearch(''); loadMemoriesPage({ q: '', page: 1 }); } }, '清空'),
+                h('select', { style: { ...inputStyle, width: 102, flex: 'none' }, value: String(memPageSize), onChange: e => setMemPageSize(Number(e.target.value) || 12) },
+                  h('option', { value: '12' }, '12 条/页'),
+                  h('option', { value: '20' }, '20 条/页'),
+                  h('option', { value: '50' }, '50 条/页')
+                )
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, paddingTop: 8, borderTop: '1px dashed ' + theme.border } },
+                h('select', { style: { ...inputStyle, width: 118, flex: 'none' }, value: newMemKind, onChange: e => setNewMemKind(e.target.value) },
+                  h('option', { value: 'fact' }, '💡 事实'),
+                  h('option', { value: 'experience' }, '🌿 经历'),
+                  h('option', { value: 'preference' }, '💗 偏好'),
+                  h('option', { value: 'milestone' }, '🏆 里程碑'),
+                  h('option', { value: 'tieba' }, '🐾 贴吧')
+                ),
+                h('input', { style: { ...inputStyle, flex: 1, minWidth: 160 }, placeholder: '手动记一条旧库/贴吧记忆...', value: newMemText, onChange: e => setNewMemText(e.target.value) }),
+                h('label', { style: { fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 } },
+                  h('input', { type: 'checkbox', checked: newMemImprint, onChange: e => setNewMemImprint(e.target.checked) }),
+                  '★ 烙印'
+                ),
+                h('button', {
+                  style: btnStyle(true),
+                  disabled: saving || !newMemText.trim(),
+                  onClick: async () => {
+                    await postApi('/memories', { content: newMemText.trim(), kind: newMemKind, imprint: newMemImprint }, '新增记忆');
+                    setNewMemText('');
+                    setNewMemImprint(false);
+                    loadMemoriesPage({ page: 1 });
+                  },
+                }, '记住')
+              ),
+              memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '6px 0' } }, '正在加载...'),
+              ...visibleMems.map(m => {
+                const km = kindMetaMap[m.kind || 'fact'] || kindMetaMap.fact;
+                const href = m.kind === 'tieba' ? tiebaMemLink(m.source_quote) : '';
+                return h('div', {
+                  key: m.id,
+                  style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, opacity: m.status === 'forgotten' ? 0.55 : 1 },
+                },
+                  h('div', { style: { minWidth: 0, flex: 1, lineHeight: 1.5 } },
+                    m.imprint ? '★ ' : '',
+                    badge(km.label, km.color), ' ',
+                    m.status === 'forgotten' && badge('已淡忘', theme.sub), ' ',
+                    h('span', null, m.content),
+                    href && h('a', { href, target: '_blank', rel: 'noreferrer', style: { marginLeft: 8, color: theme.accent, textDecoration: 'none', fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap' } }, /pid:\d+/.test(String(m.source_quote || '')) ? '🔗 直达楼层 ↗' : '🔗 看原帖 ↗'),
+                    m.created_at && h('span', { style: { marginLeft: 8, color: theme.sub, fontSize: 11 } }, fmtTime(m.created_at))
+                  ),
+                  h('button', {
+                    style: { ...btnStyle(false), minHeight: 30, padding: '4px 10px', flexShrink: 0 },
+                    disabled: saving,
+                    onClick: async () => {
+                      await postApi('/memories/status', { id: m.id, status: m.status === 'forgotten' ? 'active' : 'forgotten' }, m.status === 'forgotten' ? '找回记忆' : '放轻记忆');
+                      loadMemoriesPage({ page: curMemPage });
+                    },
+                  }, m.status === 'forgotten' ? '找回' : '放轻')
+                );
+              }),
+              !visibleMems.length && !memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '10px 0' } }, '该分类下暂无记忆'),
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
+                h('span', { style: { fontSize: 12, color: theme.sub } }, `第 ${curMemPage} / ${totalMemPages} 页 · 共 ${totalMemCount} 条`),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: 1 }) }, '首页'),
+                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: curMemPage - 1 }) }, '上一页'),
+                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: curMemPage + 1 }) }, '下一页'),
+                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: totalMemPages }) }, '末页')
+                )
+              )
+            )
+          )
+        ),
+
+        // 视图 2：召回测试
+        view === 'recall' && h('div', { style: cardStyle },
+          h('strong', null, '语义 + 混合召回测试'),
+          h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 4, marginBottom: 12 } }, '输入换种说法的问题，实时检验 bge-m3 语义相似度、近期滑窗与图谱加权命中效果（不计入真实访问次数）。'),
+          h('div', { style: { ...gridCols('2fr 1fr auto'), marginBottom: 12 } },
+            h('input', {
+              style: inputStyle,
+              placeholder: '输入测试问句，例如：吃火锅有什么忌口？',
+              value: recallQuery,
+              onChange: e => setRecallQuery(e.target.value),
+              onKeyDown: e => { if (e.key === 'Enter' && recallQuery.trim()) document.getElementById('dfy-recall-run')?.click(); },
+            }),
+            h('input', {
+              style: inputStyle,
+              placeholder: '会话 ID（默认主人私聊）',
+              value: recallSession,
+              onChange: e => setRecallSession(e.target.value),
+            }),
+            h('button', {
+              id: 'dfy-recall-run',
+              style: btnStyle(true),
+              disabled: busy || !recallQuery.trim(),
+              onClick: async () => {
+                setBusy(true);
+                try {
+                  const res = await memReq('/recall-test', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      personaId: 'default',
+                      channel: 'qq',
+                      sessionId: recallSession.trim() || defaultSessionId,
+                      userId: ownerQq ? `qq:${ownerQq}` : null,
+                      query: recallQuery.trim(),
+                    }),
+                  });
+                  setRecallRes(res);
+                } catch (err) {
+                  setMsg('召回测试失败：' + String(err?.message || err));
+                } finally { setBusy(false); }
+              },
+            }, '测试召回')
+          ),
+          recallRes && h('div', null,
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+              badge(`耗时 ${recallRes.latencyMs ?? 0} ms`, theme.accent),
+              badge(`核心 ${recallRes.pinned?.length || 0} 条`, theme.sub),
+              badge(`动态命中 ${recallRes.recalled?.length || 0} 条`, theme.ok),
+              recallRes.skippedReason && badge(`跳过原因: ${recallRes.skippedReason}`, theme.warn)
+            ),
+            !(recallRes.recalled || []).length
+              ? h('div', { style: { fontSize: 12.5, color: theme.sub, padding: '12px 0' } }, '未命中动态记忆（可尝试降低阈值或先同步旧库记忆）。')
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                  ...(recallRes.recalled || []).map((r, idx) => {
+                    const s = r.scores || {};
+                    const pct = Math.round(Math.max(0, Math.min(1, Number(s.final ?? 0))) * 100);
+                    return h('div', {
+                      key: r.id || idx,
+                      style: { padding: '10px 12px', borderRadius: 12, background: theme.panelStrong, border: '1px solid ' + theme.border },
+                    },
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, lineHeight: 1.5 } },
+                        h('span', null, `#${idx + 1} `, r.content),
+                        badge(`综合 ${Number(s.final ?? 0).toFixed(3)}`, theme.accent)
+                      ),
+                      h('div', { style: { height: 5, borderRadius: 999, background: theme.soft, marginTop: 8, overflow: 'hidden' } },
+                        h('div', { style: { width: pct + '%', height: '100%', background: theme.accent, borderRadius: 999 } })
+                      ),
+                      h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 6, fontSize: 11.5, color: theme.sub } },
+                        h('span', null, `语义 ${Number(s.semantic ?? 0).toFixed(3)}`),
+                        h('span', null, `近期 ${Number(s.recency ?? 0).toFixed(2)}`),
+                        h('span', null, `生命 ${Number(s.strength ?? 1).toFixed(2)}`),
+                        h('span', null, `图谱 +${Number(s.graphBoost ?? 0).toFixed(2)}`)
+                      )
+                    );
+                  })
+                )
+          )
+        ),
+
+        // 视图 3：知识图谱
+        view === 'graph' && h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+            h('div', null,
+              h('strong', null, '实体关系图谱'),
+              h('span', { style: { fontSize: 12, color: theme.sub, marginLeft: 8 } }, `${graphData.nodes.length} 节点 · ${graphData.edges.length} 条关系（3D 模式支持拖拽旋转）`)
+            ),
+            h('div', { style: { display: 'flex', gap: 6 } },
+              h('button', { style: pillBtn(graphMode === '2d'), onClick: () => setGraphMode('2d') }, '2D 平面'),
+              h('button', { style: pillBtn(graphMode === '3d'), onClick: () => setGraphMode('3d') }, '3D 球面')
+            )
+          ),
+          h('canvas', {
+            ref: graphCanvasRef,
+            style: {
+              width: '100%',
+              height: isMobile ? 280 : 350,
+              display: 'block',
+              borderRadius: 12,
+              background: theme.isDark ? 'rgba(0,0,0,0.22)' : 'rgba(15,23,42,0.04)',
+              border: '1px solid ' + theme.border,
+              cursor: graphMode === '3d' ? 'grab' : 'default',
+            },
+          })
+        ),
+
+        // 视图 4：引擎设置与诊断追踪
+        view === 'settings' && h('div', null,
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 } },
+              h('strong', null, '五阶段引擎运行配置'),
+              h('button', { style: btnStyle(false), disabled: busy || saving, onClick: runSyncLegacy }, '📥 同步旧库个人记忆并向量化')
+            ),
+            cfg && h('div', { style: gridCols('1fr 1fr 1fr') },
+              h('div', null,
+                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5 } }, '隔离策略'),
+                h('select', {
+                  style: inputStyle,
+                  value: cfg.scopeMode || 'session',
+                  onChange: e => setCfg(prev => ({ ...prev, scopeMode: e.target.value })),
+                },
+                  h('option', { value: 'session' }, '按会话隔离（群/私聊不串味）'),
+                  h('option', { value: 'user' }, '按用户共享'),
+                  h('option', { value: 'persona' }, '按人设全局共享')
+                )
+              ),
+              h('div', null,
+                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5 } }, '自动总结频率'),
+                h('select', {
+                  style: inputStyle,
+                  value: cfg.summaryFrequency || 'standard',
+                  onChange: e => setCfg(prev => ({ ...prev, summaryFrequency: e.target.value })),
+                },
+                  h('option', { value: 'lean' }, '精简（省 Token）'),
+                  h('option', { value: 'standard' }, '标准（推荐）'),
+                  h('option', { value: 'dense' }, '密集（高频记录）')
+                )
+              ),
+              h('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8, paddingTop: 14 } },
+                h('label', { style: { fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
+                  h('input', { type: 'checkbox', checked: cfg.enabled !== false, onChange: e => setCfg(prev => ({ ...prev, enabled: e.target.checked })) }),
+                  '启用智能记忆引擎'
+                ),
+                h('label', { style: { fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: cfg.recall?.enableGraphBoost !== false,
+                    onChange: e => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableGraphBoost: e.target.checked } })),
+                  }),
+                  '开启一跳知识图谱扩散'
+                )
+              )
+            ),
+            cfg && h('div', { style: { marginTop: 12, display: 'flex', justifyContent: 'flex-end' } },
+              h('button', {
+                style: btnStyle(true),
+                disabled: busy,
+                onClick: async () => {
+                  setBusy(true);
+                  try {
+                    await memReq('/config', {
+                      method: 'PUT',
+                      body: JSON.stringify({
+                        enabled: cfg.enabled !== false,
+                        scopeMode: cfg.scopeMode,
+                        summaryFrequency: cfg.summaryFrequency,
+                        recall: { enableGraphBoost: cfg.recall?.enableGraphBoost !== false },
+                      }),
+                    });
+                    setMsg('记忆引擎配置已热更新生效');
+                    await refreshOverview();
+                  } catch (err) {
+                    setMsg('保存配置失败：' + String(err?.message || err));
+                  } finally { setBusy(false); }
+                },
+              }, '保存引擎配置')
+            )
+          ),
+
+          h('div', { style: cardStyle },
+            h('strong', null, '最近召回追踪日志'),
+            !traces.length
+              ? h('div', { style: { fontSize: 12, color: theme.sub, padding: '10px 0' } }, '暂无召回追踪记录（发起对话或召回测试后会实时记录）。')
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 } },
+                  ...traces.map(tr => h('div', {
+                    key: tr.id,
+                    style: { padding: '8px 10px', borderRadius: 10, background: theme.panelStrong, border: '1px solid ' + theme.border, fontSize: 12 },
+                  },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                      h('span', { style: { fontWeight: 500 } }, tr.query || '（空查询）'),
+                      h('span', { style: { color: theme.sub } }, `${tr.mode} · ${tr.latencyMs ?? 0}ms · ${fmtTime(tr.createdAt)}`)
+                    ),
+                    h('div', { style: { color: theme.sub, marginTop: 4 } },
+                      tr.skippedReason
+                        ? `跳过：${tr.skippedReason}`
+                        : `注入 ${(tr.injectedIds || []).length} 条 · 候选 ${(tr.candidates || []).length} 条`
+                    )
+                  ))
+                )
+          )
+        )
+      );
+    }
+
     function DafeiyuCompanionHouse() {
       const isMobile = useIsMobile();
       const [mod, setMod] = React.useState('home');
@@ -1100,32 +1904,11 @@ window.__ModuleLoader__.load({
         }
       }, [memKindFilter, memSearch, memPageSize]);
 
-      const memWbRef = React.useRef(null);
       React.useEffect(() => {
         if (mod === 'persona' && (subMap.persona || 'core') === 'memory') {
           loadMemoriesPage({ kind: memKindFilter, q: memSearch, page: 1, pageSize: memPageSize });
         }
       }, [mod, subMap.persona, memKindFilter, memPageSize]);
-
-      React.useEffect(() => {
-        if (mod !== 'persona' || (subMap.persona || 'core') !== 'memory') return;
-        const el = memWbRef.current;
-        if (!el) return;
-        let cancelled = false;
-        import('/api/memory/workbench.js')
-          .then(m => {
-            if (cancelled || !memWbRef.current) return;
-            if (typeof m?.mountMemoryWorkbench === 'function') {
-              m.mountMemoryWorkbench(memWbRef.current, { apiBase: '/api/memory', personaId: 'default' });
-            }
-          })
-          .catch(err => {
-            if (!cancelled && memWbRef.current) {
-              memWbRef.current.innerHTML = `<div style="font-size:12px;opacity:.7;padding:8px">五阶段记忆工作台加载失败：${String(err?.message || err)}</div>`;
-            }
-          });
-        return () => { cancelled = true; };
-      }, [mod, subMap.persona]);
 
       const loadQqCustomFaces = async () => {
         setSaving(true);
@@ -2048,135 +2831,15 @@ window.__ModuleLoader__.load({
           );
         }
 
-        // 默认 sub = memory
-        const memKinds = [
-          { key: 'all', label: '全部', color: theme.accent },
-          { key: 'tieba', label: '🐾 贴吧见闻与回帖', color: theme.accent2 },
-          { key: 'fact', label: '💡 事实', color: theme.accent },
-          { key: 'experience', label: '🌿 经历', color: theme.ok },
-          { key: 'preference', label: '💗 偏好与约定', color: theme.warn },
-          { key: 'milestone', label: '🏆 里程碑', color: theme.warn },
-        ];
-        const kindMetaMap = Object.fromEntries(memKinds.map(k => [k.key, k]));
-        const fallbackAllMems = data?.memories || [];
-        const memCounts = memPageState.counts || data?.memory_counts || {
-          total: fallbackAllMems.length,
-          tieba: fallbackAllMems.filter(m => m.kind === 'tieba').length,
-          fact: fallbackAllMems.filter(m => !m.kind || m.kind === 'fact').length,
-          experience: fallbackAllMems.filter(m => m.kind === 'experience').length,
-          preference: fallbackAllMems.filter(m => m.kind === 'preference').length,
-          milestone: fallbackAllMems.filter(m => m.kind === 'milestone').length,
-        };
-        const usingServerPage = Array.isArray(memPageState.items);
-        const fallbackFiltered = memKindFilter === 'all' ? fallbackAllMems : fallbackAllMems.filter(m => (m.kind || 'fact') === memKindFilter);
-        const visibleMems = usingServerPage ? memPageState.items : fallbackFiltered.slice(0, memPageSize);
-        const curMemPage = usingServerPage ? memPageState.page : 1;
-        const totalMemCount = usingServerPage ? memPageState.total : fallbackFiltered.length;
-        const totalMemPages = usingServerPage ? Math.max(1, memPageState.totalPages) : Math.max(1, Math.ceil(fallbackFiltered.length / memPageSize));
-        const tiebaMemLink = (src) => {
-          const s = String(src || '');
-          const tidM = /tid:(\d+)/.exec(s);
-          if (!tidM) return '';
-          const pidM = /pid:(\d+)/.exec(s);
-          return pidM ? `https://tieba.baidu.com/p/${tidM[1]}?pid=${pidM[1]}#${pidM[1]}` : `https://tieba.baidu.com/p/${tidM[1]}`;
-        };
-
-        return h('div', null,
-          h('div', { ref: memWbRef, style: { marginBottom: 14 } }),
-          h('div', { style: cardStyle },
-            h('strong', null, '常驻核心记忆'),
-            ...(data?.core_memory || []).map(c => h('div', { key: c.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: '1px solid ' + theme.border, fontSize: 13 } },
-              h('div', { style: { minWidth: 0 } }, h('strong', null, c.label + '：'), c.content),
-              h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/core-memory', { operation: 'delete', id: c.id }, '删除核心记忆') }, '删')
-            )),
-            !(data?.core_memory || []).length && h('div', { style: { fontSize: 12, color: theme.sub, padding: '8px 0' } }, '暂无常驻核心记忆'),
-            h('div', { style: { ...gridCols('1fr 2fr auto'), marginTop: 10 } },
-              h('input', { style: inputStyle, placeholder: '记忆标签', value: newCoreLabel, onChange: e => setNewCoreLabel(e.target.value) }),
-              h('input', { style: inputStyle, placeholder: '核心记忆内容', value: newCoreContent, onChange: e => setNewCoreContent(e.target.value) }),
-              h('button', { style: btnStyle(true), disabled: saving || !newCoreLabel.trim() || !newCoreContent.trim(), onClick: async () => { await postApi('/core-memory', { label: newCoreLabel.trim(), content: newCoreContent.trim() }, '添加核心记忆'); setNewCoreLabel(''); setNewCoreContent(''); } }, '保存')
-            )
-          ),
-          h('div', { style: cardStyle },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
-              h('strong', null, '长期记忆库'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: async () => { await postApi('/memories/consolidate', {}, '手动执行记忆总结'); loadMemoriesPage({ page: 1 }); } }, '✨ 立即总结最近对话')
-            ),
-            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
-              ...memKinds.map(k => {
-                const cnt = k.key === 'all' ? (memCounts.total ?? fallbackAllMems.length) : (memCounts[k.key] ?? 0);
-                const active = memKindFilter === k.key;
-                return h('button', {
-                  key: k.key,
-                  onClick: () => setMemKindFilter(k.key),
-                  style: {
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    border: '1px solid ' + (active ? k.color : theme.border),
-                    background: active ? k.color : 'transparent',
-                    color: active ? '#fff' : theme.text,
-                    fontSize: 12,
-                    fontWeight: active ? 700 : 500,
-                    cursor: 'pointer',
-                  }
-                }, `${k.label} (${cnt})`);
-              })
-            ),
-            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
-              h('input', {
-                style: { ...inputStyle, flex: 1, minWidth: 160 },
-                placeholder: '搜索记忆关键词...',
-                value: memSearch,
-                onChange: e => setMemSearch(e.target.value),
-                onKeyDown: e => { if (e.key === 'Enter') loadMemoriesPage({ q: memSearch, page: 1 }); },
-              }),
-              h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => loadMemoriesPage({ q: memSearch, page: 1 }) }, '搜索'),
-              memSearch && h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => { setMemSearch(''); loadMemoriesPage({ q: '', page: 1 }); } }, '清空'),
-              h('select', { style: { ...inputStyle, width: 105, flex: 'none' }, value: String(memPageSize), onChange: e => setMemPageSize(Number(e.target.value) || 12) },
-                h('option', { value: '12' }, '12 条/页'),
-                h('option', { value: '20' }, '20 条/页'),
-                h('option', { value: '50' }, '50 条/页')
-              )
-            ),
-            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, paddingTop: 8, borderTop: '1px dashed ' + theme.border } },
-              h('select', { style: { ...inputStyle, width: 125, flex: 'none' }, value: newMemKind, onChange: e => setNewMemKind(e.target.value) },
-                h('option', { value: 'fact' }, '💡 事实'),
-                h('option', { value: 'experience' }, '🌿 经历'),
-                h('option', { value: 'preference' }, '💗 偏好'),
-                h('option', { value: 'milestone' }, '🏆 里程碑'),
-                h('option', { value: 'tieba' }, '🐾 贴吧')
-              ),
-              h('input', { style: { ...inputStyle, flex: 1, minWidth: 160 }, placeholder: '手动记一条重要事实/经历/贴吧记忆...', value: newMemText, onChange: e => setNewMemText(e.target.value) }),
-              h('label', { style: { fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 } }, h('input', { type: 'checkbox', checked: newMemImprint, onChange: e => setNewMemImprint(e.target.checked) }), '★ 烙印'),
-              h('button', { style: btnStyle(true), disabled: saving || !newMemText.trim(), onClick: async () => { await postApi('/memories', { content: newMemText.trim(), kind: newMemKind, imprint: newMemImprint }, '新增记忆'); setNewMemText(''); setNewMemImprint(false); loadMemoriesPage({ page: 1 }); } }, '记住')
-            ),
-            memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '6px 0' } }, '正在翻页加载记忆...'),
-            ...visibleMems.map(m => {
-              const km = kindMetaMap[m.kind || 'fact'] || kindMetaMap.fact;
-              const href = m.kind === 'tieba' ? tiebaMemLink(m.source_quote) : '';
-              return h('div', { key: m.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, opacity: m.status === 'forgotten' ? 0.55 : 1 } },
-                h('div', { style: { minWidth: 0, flex: 1, lineHeight: 1.5 } },
-                  m.imprint ? '★ ' : '',
-                  badge(km.label, km.color), ' ',
-                  m.status === 'forgotten' && badge('已淡忘', theme.sub), ' ',
-                  h('span', null, m.content),
-                  href && h('a', { href, target: '_blank', rel: 'noreferrer', style: { marginLeft: 8, color: theme.accent2, textDecoration: 'none', fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap' } }, /pid:\d+/.test(String(m.source_quote || '')) ? '🔗 直达楼层 ↗' : '🔗 看原帖 ↗'),
-                  m.created_at && h('span', { style: { marginLeft: 8, color: theme.sub, fontSize: 11 } }, fmtTime(m.created_at))
-                ),
-                h('button', { style: { ...btnStyle(false), flexShrink: 0 }, disabled: saving, onClick: async () => { await postApi('/memories/status', { id: m.id, status: m.status === 'forgotten' ? 'active' : 'forgotten' }, m.status === 'forgotten' ? '找回记忆' : '放轻记忆'); loadMemoriesPage({ page: curMemPage }); } }, m.status === 'forgotten' ? '找回' : '放轻')
-              );
-            }),
-            !visibleMems.length && !memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '10px 0' } }, '这个分类/条件下暂时还没有记忆哦～'),
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
-              h('span', { style: { fontSize: 12, color: theme.sub } }, `第 ${curMemPage} / ${totalMemPages} 页 · 共 ${totalMemCount} 条`),
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: 1 }) }, '首页'),
-                h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: curMemPage - 1 }) }, '上一页'),
-                h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: curMemPage + 1 }) }, '下一页'),
-                h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: totalMemPages }) }, '末页')
-              )
-            )
-          )
-        );
+        // 默认 sub = memory：使用统一纯 React 记忆工作台面板
+        return h(MemoryWorkbenchPanel, {
+          theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols,
+          saving, setMsg, fmtTime, data, postApi,
+          memPageState, loadMemoriesPage,
+          memKindFilter, setMemKindFilter, memSearch, setMemSearch, memPageSize, setMemPageSize,
+          newCoreLabel, setNewCoreLabel, newCoreContent, setNewCoreContent,
+          newMemKind, setNewMemKind, newMemText, setNewMemText, newMemImprint, setNewMemImprint,
+        });
       };
 
       // ========== 模块 6：诊断与备份 ==========
