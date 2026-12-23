@@ -42,7 +42,7 @@ export async function apply(ctx, config = {}) {
     syncQqStatus: payload => onebot.connected ? onebot.setDiyOnlineStatus(payload) : Promise.resolve(),
     syncQqSignature: text => onebot.connected ? onebot.setSelfLongNick(text) : Promise.resolve(),
   })
-  const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true })
+  const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true, delegateLearning: true })
   const tieba = new TiebaReader({ store })
   const stickerEngine = new StickerEngine({ store, logger })
   const ttsEngine = new TtsEngine({ store, logger })
@@ -252,6 +252,7 @@ export async function apply(ctx, config = {}) {
     store,
     life,
     memoryEngine,
+    learningAdapter,
     tieba,
     stickerEngine,
     llmCall,

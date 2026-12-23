@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createCompanionLearningAdapter } from '../lib/learning-engine/adapter-companion.mjs';
+import { DafeiyuStore } from '../lib/store.mjs';
+import { LifeEngine } from '../lib/life.mjs';
+import { MemoryEngine } from '../lib/memory-engine.mjs';
+import { ProactiveEngine } from '../lib/proactive.mjs';
 import { extractJargonCandidates } from '../lib/learning-engine/jargon.mjs';
 
 test('Learning Engine v2 full lifecycle: jargon, style/few-shot, persona backup/rollback, affection, migration, API', async () => {
@@ -196,4 +203,94 @@ test('Learning Engine v2 full lifecycle: jargon, style/few-shot, persona backup/
 
   await adapterWithSecret.close();
   await adapter.close();
+});
+
+test('Tieba browsing feeds Learning Engine v2 review queue directly and retires legacy learning_cards', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dfy-tb-learn-'));
+  const store = new DafeiyuStore(dir);
+  const adapter = createCompanionLearningAdapter({ dbPath: ':memory:', enableTimers: false });
+  try {
+    // 1. 直接验证 ingestTiebaLearning（黑话入 learn_jargon，表达入 learn_style_samples，均进 pending 审查队列，且不污染好感度）
+    const j = adapter.ingestTiebaLearning({
+      bar: '图拉丁',
+      kind: 'slang',
+      label: '捡漏神机',
+      situation: '花小钱买到高配二手硬件',
+      meaning: '性价比极高的二手电脑配件',
+      sourceQuote: '这波捡漏神机直接起飞',
+    });
+    assert.equal(j.type, 'jargon');
+    assert.equal(j.status, 'pending');
+    assert.equal(j.scope_id, 'tieba:图拉丁');
+
+    const st = adapter.ingestTiebaLearning({
+      bar: '抗压背锅',
+      kind: 'phrase',
+      label: '先学会挨骂',
+      situation: '刚进老贴吧围观',
+      meaning: '自嘲刚来先看热闹',
+      sourceQuote: '刚来只能先学会挨骂',
+    });
+    assert.equal(st.type, 'style');
+    assert.equal(st.status, 'pending');
+    assert.equal(adapter.engine.store.listAffection({}).length, 0, '贴吧学习绝不污染 QQ 社交好感度');
+
+    // 2. 验证 ProactiveEngine.runIdleTiebaBrowse 写入 v2 且不再写旧表 learning_cards
+    store.updateSettings({
+      tieba: { enabled: true, bars: ['图拉丁'], learning_bars: ['图拉丁'] },
+      proactive: { enabled: true, idle_learn_enabled: true },
+    });
+    const life = new LifeEngine({ store });
+    const fakeTieba = {
+      canLearnBar: () => true,
+      canReplyBar: () => ({ ok: false }),
+      getBarAtmosphereExamples: () => [],
+      listBar: async () => ({ threads: [{ thread_id: '99999', title: '图吧新梗测试帖', reply_count: 5 }] }),
+      readThread: async () => ({
+        bar: '图拉丁',
+        title: '图吧新梗测试帖',
+        url: 'https://tieba.baidu.com/p/99999',
+        posts: [{ floor: 1, author: '吧友A', text: '百元神机又立功了' }],
+      }),
+    };
+    const proactive = new ProactiveEngine({
+      store,
+      life,
+      learningAdapter: adapter,
+      tieba: fakeTieba,
+      onebot: { connected: false },
+      sendToModel: async () => '',
+      llmCall: async () => JSON.stringify({
+        summary: '刷到吧友在晒百元神机',
+        worth_sharing: false,
+        learned_expression: {
+          kind: 'slang',
+          situation: '组装极低预算电脑',
+          label: '百元神机',
+          meaning: '一百块装出的高性价比整机',
+          avoid_in: '严肃求助',
+          source_quote: '百元神机又立功了',
+        },
+      }),
+    });
+
+    const browseRes = await proactive.runIdleTiebaBrowse({ manual: true, bar: '图拉丁', share: false });
+    assert.equal(browseRes.ok, true);
+    assert.equal(browseRes.learned?.label, '百元神机');
+    assert.equal(browseRes.learned?.status, 'pending');
+    assert.equal(store.listLearningCards({ limit: 20 }).length, 0, '挂载 learningAdapter 后不再写入旧表 learning_cards');
+    const pendingJargons = adapter.engine.store.listJargon({ status: 'pending', keyword: '百元神机' });
+    assert.equal(pendingJargons.length, 1);
+    assert.equal(pendingJargons[0].source_type, 'tieba');
+
+    // 3. 验证 MemoryEngine({ delegateLearning: true }) 停用旧版学习规则注入与写入
+    store.addLearningCard({ label: '旧表达残留', situation: '闲聊', meaning: '不应再被注入', forceActive: true });
+    const mem = new MemoryEngine({ store, delegateLearning: true });
+    const pack = mem.buildMemoryPack('10001', '闲聊一下');
+    assert.ok(!pack.includes('旧表达残留'), 'delegateLearning=true 时绝不再注入旧版 learning_cards');
+  } finally {
+    await adapter.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

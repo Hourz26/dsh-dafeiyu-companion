@@ -2898,7 +2898,7 @@ window.__ModuleLoader__.load({
                 progressBar(life.mood_score ?? 75, theme.accent)
               ),
               h('div', { className: 'df-metric-tile' },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 12 } }, h('span', { style: { color: theme.sub } }, '表情 / 记忆 / 表达'), h('strong', { style: { fontSize: 15 } }, `${data?.sticker_total ?? 0} / ${(data?.memories || []).length} / ${(data?.learning_cards || []).length}`)),
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 12 } }, h('span', { style: { color: theme.sub } }, '表情 / 记忆 / 学习'), h('strong', { style: { fontSize: 15 } }, `${data?.sticker_total ?? 0} / ${(data?.memories || []).length} / ${data?.learning_v2_stats ? ((data.learning_v2_stats.jargonApproved || 0) + (data.learning_v2_stats.styleApproved || 0)) : (data?.learning_cards || []).length}`)),
                 h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 7 } }, `QQ ${ob.connected ? '在线' : '未连'} · 群 ${(data?.settings?.onebot?.allowed_group_qqs || []).length} · 贴吧 ${tb.logged_in ? '已登' : '未登'}`)
               )
             )
