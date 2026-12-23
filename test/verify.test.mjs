@@ -9,7 +9,7 @@ import { DafeiyuStore, WORKSPACE_TITLE } from '../lib/store.mjs'
 import { LifeEngine, getCalendarInfo, assertSafePublicUrl } from '../lib/life.mjs'
 import { MemoryEngine } from '../lib/memory-engine.mjs'
 import { detectImageMediaType, extractOneBotMessage, OneBotClient } from '../lib/onebot.mjs'
-import { TiebaReader, extractTiebaThreadId, normalizeBarName, assertCleanTiebaBody } from '../lib/tieba-reader.mjs'
+import { TiebaReader, extractTiebaThreadId, normalizeBarName, assertCleanTiebaBody, parseContentParts } from '../lib/tieba-reader.mjs'
 import { StickerEngine } from '../lib/sticker-engine.mjs'
 import { TtsEngine, cleanTextForTts } from '../lib/tts-engine.mjs'
 import { PrivateChatPipeline, smartSegmentText, sanitizeOutgoingText, applyReplacementRules, computeSegmentDelayMs } from '../lib/chat-pipeline.mjs'
@@ -283,6 +283,46 @@ test('Tieba thread ID and bar name normalization', () => {
   assert.equal(normalizeBarName(' 抗压背锅 '), '抗压背锅')
 })
 
+test('Tieba content parser extracts image URLs from current and legacy fields', () => {
+  const varint = (n) => {
+    let v = BigInt(n)
+    const out = []
+    while (v > 127n) {
+      out.push(Number(v & 127n) | 128)
+      v >>= 7n
+    }
+    out.push(Number(v))
+    return Buffer.from(out)
+  }
+  const pbInt = (field, value) => Buffer.concat([varint(field * 8), varint(value)])
+  const pbBytes = (field, value) => Buffer.concat([
+    varint(field * 8 + 2),
+    varint(value.length),
+    Buffer.from(value),
+  ])
+  const orig = 'https://tiebapic.baidu.com/forum/pic/item/orig.jpg?tbpicau=1'
+  const low = 'https://tiebapic.baidu.com/forum/w%3D720/orig.jpg?tbpicau=1'
+
+  // 新版响应：field 25 是原图，8/9/36 是缩略/适配图；旧版在 field 4
+  const currentPart = Buffer.concat([
+    pbInt(1, 3),
+    pbBytes(8, low),
+    pbBytes(9, low),
+    pbBytes(36, low),
+    pbBytes(25, orig),
+  ])
+  const legacyPart = Buffer.concat([pbInt(1, 3), pbBytes(4, orig)])
+
+  assert.deepEqual(parseContentParts([currentPart]).images, [orig])
+  assert.deepEqual(parseContentParts([legacyPart]).images, [orig])
+  const emojiPart = Buffer.concat([
+    pbInt(1, 2),
+    pbBytes(2, Buffer.from('image_emoticon9')),
+    pbBytes(11, Buffer.from('泪')),
+  ])
+  assert.equal(parseContentParts([emojiPart]).text, '[表情:泪]')
+})
+
 test('MemoryCompanion engine: weight decay, imprint, soft forget, consolidation & expression learning cooldown', async () => {
   const dir = makeTempDir()
   try {
@@ -342,6 +382,75 @@ test('MemoryCompanion engine: weight decay, imprint, soft forget, consolidation 
     assert.match(pack, /记得最牢的事/)
 
     store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Expression learning cards dedupe by normalized label and migrate legacy duplicates', () => {
+  const dir = makeTempDir()
+  try {
+    let now = Date.UTC(2026, 11, 22, 12, 0, 0)
+    const store = new DafeiyuStore(dir, { now: () => now })
+
+    const first = store.addLearningCard({
+      kind: 'phrase',
+      situation: '有人顶帖或抢前排',
+      label: '前排',
+      meaning: '抢楼露脸',
+      source_type: 'tieba',
+      source_quote: '前排',
+      forceActive: true,
+    })
+    now += 1000
+    const second = store.addLearningCard({
+      kind: 'phrase',
+      situation: '水帖里跟风打卡',
+      label: ' 前 排 ',
+      meaning: '贴吧跟风打卡',
+      source_type: 'tieba',
+      source_quote: '前排',
+      forceActive: true,
+    })
+    assert.equal(second.id, first.id, '同一说法的不同情境应合并为一张卡')
+    assert.equal(second.observations, 2)
+    assert.match(second.situation, /有人顶帖或抢前排/)
+    assert.match(second.situation, /水帖里跟风打卡/)
+    assert.equal(store.listLearningCards({ limit: 20 }).filter(c => c.label.includes('前')).length, 1)
+
+    const gg1 = store.addLearningCard({ label: 'GG', situation: '游戏结束', meaning: '结束', forceActive: true })
+    const gg2 = store.addLearningCard({ label: 'ｇｇ', situation: '玩梗收尾', meaning: '结束', forceActive: true })
+    assert.equal(gg2.id, gg1.id, '全半角和大小写变体应判为同一说法')
+    assert.equal(gg2.observations, 2)
+
+    // 模拟旧版本遗留的重复卡（判重键为空/过期，但 label 实际相同）
+    const insertLegacy = store.db.prepare(`
+      INSERT INTO learning_cards (id, kind, situation, label, label_key, meaning, source_type, source_quote, status, observations, created_at, updated_at)
+      VALUES (?, 'slang', ?, '贷款', ?, ?, 'tieba', '打都还没打呢 就开始贷款了？', 'active', 1, ?, ?)
+    `)
+    insertLegacy.run('legacy-loan-1', '赛前提前唱衰', 'legacy-a', '提前预设输赢', 100, 100)
+    insertLegacy.run('legacy-loan-2', '比赛还没开打就分锅', 'legacy-b', '提前分锅失败', 200, 200)
+    store.close()
+
+    const migrated = new DafeiyuStore(dir, { now: () => now })
+    const loans = migrated.listLearningCards({ limit: 50 }).filter(c => c.label === '贷款')
+    assert.equal(loans.length, 1, '启动迁移应合并历史重复卡')
+    assert.equal(loans[0].id, 'legacy-loan-1')
+    assert.equal(loans[0].observations, 2)
+    assert.match(loans[0].situation, /赛前提前唱衰/)
+    assert.match(loans[0].situation, /比赛还没开打就分锅/)
+
+    const third = migrated.addLearningCard({
+      label: '贷 款',
+      situation: '又一篇新帖提到贷款',
+      meaning: '提前唱衰',
+      source_type: 'tieba',
+      source_quote: '这就开始贷款了',
+      forceActive: true,
+    })
+    assert.equal(third.id, 'legacy-loan-1', '迁移后再次学习仍应合并')
+    assert.equal(third.observations, 3)
+    migrated.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
