@@ -28,7 +28,7 @@ test('Learning Engine v2 full lifecycle: jargon, style/few-shot, persona backup/
             situation: '对方熬夜吐槽困',
             label: '快去钻被窝',
             example_user: '好困啊但还想刷会儿手机',
-            example_reply: '别刷啦快钻被窝去，明天起来我再陪你接着聊~',
+            example_reply: '早点睡啦明天再刷~',
             meaning: '温柔催睡的俏皮口吻',
             avoid_in: '对方正在处理紧急工作时',
             confidence: 0.82,
@@ -288,6 +288,34 @@ test('Tieba browsing feeds Learning Engine v2 review queue directly and retires 
     const mem = new MemoryEngine({ store, delegateLearning: true });
     const pack = mem.buildMemoryPack('10001', '闲聊一下');
     assert.ok(!pack.includes('旧表达残留'), 'delegateLearning=true 时绝不再注入旧版 learning_cards');
+
+    // 4. 防 AI 自我学习循环：mineStyleBatch 绝不把 assistant 自身发言喂给提炼器，且拦截自说自话复读
+    let capturedStylePrompt = '';
+    const antiEchoAdapter = createCompanionLearningAdapter({
+      dbPath: ':memory:',
+      enableTimers: false,
+      config: { batchMinMessages: 2, jargonEnabled: false, personaEvolutionEnabled: false },
+      llmJson: async ({ userPrompt }) => {
+        capturedStylePrompt = userPrompt;
+        return {
+          items: [
+            { kind: 'expression', situation: '调子任务', label: '派个小弟', example_reply: '派个小弟去翻相册', meaning: '自言自语', confidence: 0.9 },
+            { kind: 'expression', situation: '聊游戏', label: '这波血赚', example_user: '今天抽卡这波血赚', meaning: '开心赚到', confidence: 0.85 },
+          ],
+        };
+      },
+    });
+    antiEchoAdapter.ingestMessage({ chatType: 'private', targetId: '100', userId: '100', userName: '主人', role: 'user', content: '今天抽卡这波血赚' });
+    antiEchoAdapter.ingestMessage({ chatType: 'private', targetId: '100', userId: 'assistant', userName: '大肥鱼', role: 'assistant', content: '那我派个小弟去翻相册，本鱼手脚齐啦' });
+    antiEchoAdapter.ingestMessage({ chatType: 'private', targetId: '100', userId: '100', userName: '主人', role: 'user', content: '哈哈哈真不错' });
+    await antiEchoAdapter.engine.runLearningCycle({ force: true });
+
+    assert.ok(!capturedStylePrompt.includes('派个小弟'), '表达提炼器输入绝不能包含大肥鱼自己的 assistant 回复');
+    assert.ok(!capturedStylePrompt.includes('本鱼手脚齐'), '表达提炼器输入绝不能包含 assistant 文本');
+    const minedStyles = antiEchoAdapter.engine.store.listStyleSamples({ limit: 20 });
+    assert.equal(minedStyles.some(s => s.label === '派个小弟'), false, '自循环台词必须被硬拦截');
+    assert.equal(minedStyles.some(s => s.label === '这波血赚'), true, '真实人类发言中的表达应正常进待审队列');
+    await antiEchoAdapter.close();
   } finally {
     await adapter.close();
     store.close();
