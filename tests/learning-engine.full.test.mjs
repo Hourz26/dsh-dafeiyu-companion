@@ -145,12 +145,55 @@ test('Learning Engine v2 full lifecycle: jargon, style/few-shot, persona backup/
   const taught = adapter.rememberExpression({ chatType: 'private', targetId: '8888', situation: '被夸奖', label: '嘿嘿哪里哪里', exampleReply: '嘿嘿被你夸得尾巴都要翘起来啦' });
   assert.equal(taught.status, 'approved');
 
-  // 8. 历史 learning_cards 迁移清洗
+  // 8. 历史 learning_cards 迁移清洗（兼容 dafeiyu.sqlite 的 situation/source_quote 字段）
   const migRes = await adapter.handleApiRequest({ method: 'POST', path: '/migrate-legacy' });
   assert.equal(migRes.body.jargonImported, 1);
   assert.equal(migRes.body.styleImported, 2);
   const noisy = adapter.engine.store.listStyleSamples({ keyword: '得用电脑' })[0];
   assert.equal(noisy.status, 'pending', 'noisy long sentence from legacy cards should be routed to pending review');
 
+  const legacyWithSituation = adapter.migrateLegacyLearningCards([
+    { kind: 'phrase', label: '冲冲冲', meaning: '加油打气', situation: '准备干活', source_quote: '走起冲冲冲', status: 'active', source_type: 'chat' },
+  ]);
+  assert.equal(legacyWithSituation.styleImported, 1);
+  const migratedStyle = adapter.engine.store.listStyleSamples({ keyword: '冲冲冲' })[0];
+  assert.equal(migratedStyle.situation, '准备干活');
+  assert.equal(migratedStyle.example_reply, '走起冲冲冲');
+
+  // 9. 配置保存不覆盖已隐藏的 apiKey，且 ASCII 黑话按词边界匹配、表达尊重 avoid_in
+  const adapterWithSecret = createCompanionLearningAdapter({
+    dbPath: ':memory:',
+    config: { summaryProvider: { baseUrl: 'http://127.0.0.1:3020/v1', apiKey: 'real-secret-key', model: 'hy4flash' } },
+  });
+  const cfgResp = await adapterWithSecret.handleApiRequest({ method: 'GET', path: '/config' });
+  assert.equal(cfgResp.body.config.summaryProvider.apiKey, '***');
+  await adapterWithSecret.handleApiRequest({ method: 'PUT', path: '/config', body: { ...cfgResp.body.config, batchMinMessages: 1 } });
+  assert.equal(adapterWithSecret.engine.getConfig().summaryProvider.apiKey, 'real-secret-key');
+  assert.equal(adapterWithSecret.engine.getConfig().batchMinMessages, 2);
+
+  adapterWithSecret.engine.store.upsertJargon({ term: 'emo', meaning: '情绪低落', isGlobal: true, status: 'approved' });
+  const noFalseHit = adapterWithSecret.beforeReply({ query: 'please check memory demo remote', recordUse: false });
+  assert.equal(noFalseHit.jargon.length, 0, 'ASCII jargon emo must not false-match memory/demo/remote');
+  const realHit = adapterWithSecret.beforeReply({ query: '今天有点emo啊', recordUse: false });
+  assert.equal(realHit.jargon.length, 1);
+
+  adapterWithSecret.engine.store.upsertStyleSample({
+    kind: 'expression',
+    situation: '吐槽打游戏',
+    label: '哈哈笑死我了',
+    meaning: '轻松玩梗',
+    avoidIn: '严肃求助、对方难过时',
+    status: 'approved',
+  });
+  const blockedOnSad = adapterWithSecret.beforeReply({ query: '我今天好难过哭了，帮我查一下报错', recordUse: false });
+  assert.equal(blockedOnSad.styles.length, 0, 'style with serious/sad avoid_in should be suppressed');
+
+  const missingPersonaApprove = await adapterWithSecret.handleApiRequest({ method: 'POST', path: '/persona/reviews/nonexistent/approve' });
+  assert.equal(missingPersonaApprove.status, 404);
+
+  const safeAff = adapterWithSecret.engine.store.upsertAffection({ scopeId: 'private:1', userId: '1', absoluteScore: Number.NaN });
+  assert.equal(Number.isFinite(safeAff.score), true);
+
+  await adapterWithSecret.close();
   await adapter.close();
 });

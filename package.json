@@ -50,6 +50,6 @@
     "react": { "optional": true }
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs tests/learning-engine.full.test.mjs && node tests/memory-engine.full.test.mjs"
   }
 }

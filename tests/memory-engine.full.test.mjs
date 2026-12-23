@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { createCompanionMemoryAdapter } from '../lib/memory-engine/adapter-companion.mjs';
 
 function startMockOpenAIServer() {
@@ -182,6 +185,84 @@ async function main() {
     const graphAfter = adapter.engine.getGraph({ personaId: 'dafeiyu' });
     assert.equal(graphAfter.nodes.length, 0);
     assert.equal(graphAfter.edges.length, 0);
+
+    // 8. 回归测试：核心记忆同标签更新不留过期副本、锁定时保留原元数据、并发总结互斥、配置持久化
+    await adapter.syncCoreMemory({ label: '称呼', content: '叫我主人', personaId: 'dafeiyu', userId: '42' });
+    await adapter.syncCoreMemory({ label: '称呼', content: '叫我老哥', personaId: 'dafeiyu', userId: '42' });
+    const pinnedAfterSync = adapter.engine.listMemories({ personaId: 'dafeiyu', layer: 'pinned' }).items.filter(x => x.content.startsWith('称呼：'));
+    assert.equal(pinnedAfterSync.length, 1);
+    assert.equal(pinnedAfterSync[0].content, '称呼：叫我老哥');
+
+    const createdDyn = await adapter.engine.upsertMemory({
+      layer: 'dynamic',
+      memoryType: 'preference',
+      personaId: 'dafeiyu',
+      channel: 'qq',
+      sessionId: 'qq:private:42',
+      userId: 'qq:42',
+      content: '喜欢喝冰美式',
+      importance: 0.88,
+      strength: 0.72,
+      sourceTurnIds: [101, 102],
+      isLocked: false,
+    });
+    const toggledLock = await adapter.engine.upsertMemory({
+      id: createdDyn.id,
+      content: createdDyn.content,
+      isLocked: true,
+    });
+    assert.equal(toggledLock.isLocked, true);
+    assert.equal(toggledLock.channel, 'qq');
+    assert.equal(toggledLock.importance, 0.88);
+    assert.equal(toggledLock.strength, 0.72);
+    assert.deepEqual(toggledLock.sourceTurnIds, [101, 102]);
+
+    // 并发总结互斥
+    adapter.afterReply({
+      personaId: 'dafeiyu',
+      channel: 'qq',
+      sessionId: 'qq:private:race',
+      userId: '42',
+      mergedUserText: '测试并发总结互斥',
+      assistantReply: '好的测试一下',
+    });
+    const [r1, r2] = await Promise.all([
+      adapter.engine.summarizeNow({ personaId: 'dafeiyu', sessionId: 'qq:private:race' }),
+      adapter.engine.summarizeNow({ personaId: 'dafeiyu', sessionId: 'qq:private:race' }),
+    ]);
+    assert.ok(r1.skippedReason === 'busy' || r2.skippedReason === 'busy', 'concurrent summarizeNow must deduplicate');
+
+    // 配置持久化（重启后保留 scopeMode 与 summaryFrequency）
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dfy-mem-cfg-'));
+    const tmpDb = path.join(tmpDir, 'mem.sqlite');
+    try {
+      const a1 = createCompanionMemoryAdapter({
+        dbPath: tmpDb,
+        enableTimers: false,
+        config: {
+          scopeMode: 'session',
+          summaryFrequency: 'standard',
+          embeddingProvider: { baseUrl: mock.baseUrl, apiKey: 'keep-me', model: 'mock-bge-4d' },
+        },
+      });
+      a1.engine.updateConfig({ scopeMode: 'user', summaryFrequency: 'dense' });
+      await a1.close();
+
+      const a2 = createCompanionMemoryAdapter({
+        dbPath: tmpDb,
+        enableTimers: false,
+        config: {
+          scopeMode: 'session',
+          summaryFrequency: 'standard',
+          embeddingProvider: { baseUrl: mock.baseUrl, apiKey: 'keep-me', model: 'mock-bge-4d' },
+        },
+      });
+      assert.equal(a2.engine.getConfig().scopeMode, 'user');
+      assert.equal(a2.engine.getConfig().summaryFrequency, 'dense');
+      await a2.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
 
     console.log('ALL 5 PHASES FULL TEST PASSED!');
   } finally {

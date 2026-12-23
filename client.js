@@ -549,7 +549,10 @@ window.__ModuleLoader__.load({
         }
       }, [learnReq, jargonFilter, jargonKeyword, styleFilter, styleKeyword]);
 
-      React.useEffect(() => { refreshAll(); }, [refreshAll]);
+      React.useEffect(() => {
+        const timer = setTimeout(() => { refreshAll(); }, (jargonKeyword || styleKeyword) ? 220 : 0);
+        return () => clearTimeout(timer);
+      }, [refreshAll, jargonKeyword, styleKeyword]);
 
       const runAction = async (fn, okText) => {
         setBusy(true);
@@ -568,7 +571,7 @@ window.__ModuleLoader__.load({
         padding: '6px 12px',
         borderRadius: 999,
         border: '1px solid ' + (active ? theme.accent : theme.border),
-        background: active ? theme.accent : theme.card,
+        background: active ? theme.accent : theme.panelStrong,
         color: active ? '#fff' : theme.text,
         cursor: 'pointer',
         fontSize: 12.5,
@@ -607,7 +610,7 @@ window.__ModuleLoader__.load({
             padding: '10px 14px',
             borderRadius: 12,
             border: '1px solid ' + (theme.danger || '#e5534b'),
-            background: theme.card,
+            background: theme.panelStrong,
             color: theme.danger || '#e5534b',
             fontSize: 12.5,
           },
@@ -921,9 +924,11 @@ window.__ModuleLoader__.load({
                   style: btnStyle(true),
                   disabled: busy,
                   onClick: () => runAction(async () => {
+                    const parsedScore = Number(editAffScore);
+                    if (!Number.isFinite(parsedScore)) throw new Error('请输入有效的好感度分数 (0~100)');
                     await learnReq('/affection', {
                       method: 'POST',
-                      body: JSON.stringify({ scopeId: a.scope_id, userId: a.user_id, userName: a.user_name, score: Number(editAffScore), moodTag: editAffMood, impression: editAffImp }),
+                      body: JSON.stringify({ scopeId: a.scope_id, userId: a.user_id, userName: a.user_name, score: Math.max(0, Math.min(100, parsedScore)), moodTag: editAffMood, impression: editAffImp }),
                     });
                     setEditAffId(null);
                   }, '已更新好感度档案'),
@@ -959,7 +964,10 @@ window.__ModuleLoader__.load({
               h('button', {
                 style: btnStyle(true),
                 disabled: busy,
-                onClick: () => runAction(() => learnReq('/config', { method: 'PUT', body: JSON.stringify(cfg) }), '已保存自学习引擎配置'),
+                onClick: () => runAction(() => {
+                  const { summaryProvider: _omitSp, ...safeCfg } = cfg || {};
+                  return learnReq('/config', { method: 'PUT', body: JSON.stringify(safeCfg) });
+                }, '已保存自学习引擎配置'),
               }, '保存配置'),
               h('span', { style: { fontSize: 12, color: theme.sub } }, `当前提炼模型：${cfg.summaryProvider?.model || 'hy4flash'}`)
             )
@@ -1068,7 +1076,10 @@ window.__ModuleLoader__.load({
         }
       }, [memReq, v5Keyword]);
 
-      React.useEffect(() => { refreshOverview(); }, [refreshOverview]);
+      React.useEffect(() => {
+        const timer = setTimeout(() => { refreshOverview(); }, v5Keyword ? 220 : 0);
+        return () => clearTimeout(timer);
+      }, [refreshOverview, v5Keyword]);
 
       React.useEffect(() => {
         if (view === 'graph') {
@@ -1473,9 +1484,14 @@ window.__ModuleLoader__.load({
                                     layer: it.layer,
                                     memoryType: it.memoryType,
                                     personaId: it.personaId,
+                                    channel: it.channel,
                                     sessionId: it.sessionId,
                                     userId: it.userId,
                                     content: it.content,
+                                    importance: it.importance,
+                                    strength: it.strength,
+                                    halfLifeDays: it.halfLifeDays,
+                                    sourceTurnIds: it.sourceTurnIds,
                                     isLocked: !it.isLocked,
                                   }),
                                 });

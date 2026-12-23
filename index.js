@@ -77,16 +77,12 @@ export async function apply(ctx, config = {}) {
   })
   memoryEngine.onCoreMemoryUpsert = async ({ target_qq, item }) => {
     if (!item?.label || !item?.content) return
-    await memoryAdapter.engine.upsertMemory({
-      layer: 'pinned',
-      memoryType: 'core_rule',
+    await memoryAdapter.syncCoreMemory({
+      label: item.label,
+      content: item.content,
       personaId: 'default',
       channel: 'qq',
-      sessionId: 'global',
-      userId: target_qq ? `qq:${target_qq}` : null,
-      content: `${item.label}：${item.content}`,
-      importance: 1.0,
-      isLocked: true,
+      userId: target_qq || null,
     })
   }
   try {
