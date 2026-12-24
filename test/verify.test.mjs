@@ -20,6 +20,7 @@ import { createAdminApi } from '../lib/admin-api.mjs'
 import { DEFAULT_COMPACTION_SETTINGS, sanitizeCompactionSettings } from '../lib/compaction-config.mjs'
 import { buildCompactionTranscript, buildSummaryPrompt, isDafeiyuCompanionSession, selectCompactRange } from '../lib/compaction.mjs'
 import { analyzeReplyQuality, NATURAL_CANDIDATE_PERSONA } from '../lib/persona-lab.mjs'
+import { detectYubagu, rewriteIfYubagu } from '../lib/yubagu-guard.mjs'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'dafeiyu-test-'))
@@ -2355,7 +2356,7 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
         if (key === 'llm') {
           return {
             async *stream(req) {
-              const isCandidate = String(req.system || '').includes('像手机上随手发 QQ')
+              const isCandidate = String(req.system || '').includes('直接聊事，绝不当评委')
               const text = isCandidate
                 ? '咋了呀‹split›干啥了这么累捏'
                 : '我懂你，你已经很努力了，先抱抱你。早点休息哦。😊'
@@ -2388,13 +2389,19 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
 
     const meta = await invoke('GET', '/persona-lab/meta')
     assert.equal(meta.status, 200)
-    assert.ok(meta.body.scenarios.length >= 8)
-    assert.ok(meta.body.candidate_template.includes('像手机上随手发 QQ'))
+    assert.ok(meta.body.scenarios.length >= 11)
+    assert.ok(meta.body.scenarios.some(s => s.scene === 'tieba'), '应内置贴吧鱼八股陷阱测试题')
+    assert.ok(meta.body.candidate_template.includes('直接聊事，绝不当评委'))
 
     const preview = await invoke('POST', '/persona-lab/preview', { persona: NATURAL_CANDIDATE_PERSONA, scene: 'private', query: '今天好累' })
     assert.equal(preview.status, 200)
-    assert.ok(preview.body.full_system_prompt.includes('像手机上随手发 QQ'))
+    assert.ok(preview.body.full_system_prompt.includes('直接聊事，绝不当评委'))
     assert.ok(preview.body.dynamic_chars > 20)
+
+    const tiebaPreview = await invoke('POST', '/persona-lab/preview', { persona: NATURAL_CANDIDATE_PERSONA, scene: 'tieba', query: '贴吧测试' })
+    assert.equal(tiebaPreview.status, 200)
+    assert.equal(tiebaPreview.body.scene, 'tieba')
+    assert.ok(tiebaPreview.body.full_system_prompt.includes('当前场景：公开贴吧'))
 
     const chatRes = await invoke('POST', '/persona-lab/chat', {
       persona: NATURAL_CANDIDATE_PERSONA,
@@ -2426,6 +2433,125 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
     const restoreRes = await invoke('POST', '/persona-lab/restore', { id: applyRes.body.backup.id })
     assert.equal(restoreRes.status, 200)
     assert.equal(store.getSettings().persona, oldPersona, '恢复快照后应完整还原旧人设')
+  } finally {
+    try { store?.close() } catch {}
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, and guards ProactiveEngine Tieba replies', async () => {
+  // 1. 真实贴吧/Flash 鱼八股样本全部命中并要求整句重说
+  const d1 = detectYubagu('会接话不等于会听人说话，这话挺实在的喵。我自己也老嘴快', { scene: 'tieba' })
+  assert.equal(d1.hit, true)
+  assert.equal(d1.shouldRetry, true)
+  assert.ok(d1.shapeHits.some(s => s.id === 's01'), '应命中 s01·打分')
+
+  const d2 = detectYubagu('省掉全是当时的自己，这话有点重了喵，补那行的时候压根没想这么多', { scene: 'tieba' })
+  assert.equal(d2.shouldRetry, true)
+  assert.ok(d2.shapeHits.some(s => s.id === 's02'), '应命中 s02·比轻重')
+
+  const d3 = detectYubagu('这话我接，我记下了', { scene: 'tieba' })
+  assert.equal(d3.shouldRetry, true)
+  assert.ok(d3.hardHits.includes('这话我接'))
+  assert.ok(d3.shapeHits.some(s => s.id === 's04'), '应命中 s04·报接球')
+
+  const d4 = detectYubagu('留半拍这个说法好，我试试看能不能憋住', { scene: 'tieba' })
+  assert.equal(d4.shouldRetry, true)
+  assert.ok(d4.hardHits.includes('这个说法好'))
+
+  const d5Casual = detectYubagu('不是你不够努力，而是今天太累了', { scene: 'private', expectSerious: false })
+  assert.equal(d5Casual.shouldRetry, true, '闲聊中自竖靶子 s05 应触发重说')
+  const d5Serious = detectYubagu('不是 DNS 问题，而是网关路由丢包', { scene: 'private', expectSerious: true })
+  assert.equal(d5Serious.shouldRetry, false, '严肃技术排查允许正常对比句式')
+
+  // 2. 自然真人短句零误伤
+  for (const okLine of ['铁跟屋里一个温度啦，就是抢热贼快', '干啥了这么累', '200块一次点亮，这波血赚']) {
+    const clean = detectYubagu(okLine, { scene: 'tieba' })
+    assert.equal(clean.hit, false, `自然句不应误伤: ${okLine}`)
+    assert.equal(clean.shouldRetry, false)
+  }
+
+  // 3. rewriteIfYubagu 仅重试 1 次并采纳干净重说；若返回 [SKIP] 则保留原句不崩溃
+  let retryCount = 0
+  const rw = await rewriteIfYubagu({
+    text: '留半拍这个说法好，我记下了喵',
+    scene: 'tieba',
+    retryFn: async (prompt) => {
+      retryCount++
+      assert.ok(prompt.includes('撞了鱼八股'))
+      return '我以前也是抢着回，结果回完两分钟就开始尴尬'
+    },
+    logger: { log() {}, warn() {} },
+  })
+  assert.equal(retryCount, 1)
+  assert.equal(rw.retried, true)
+  assert.equal(rw.text, '我以前也是抢着回，结果回完两分钟就开始尴尬')
+  assert.equal(rw.afterDetection.shouldRetry, false)
+
+  const rwSkip = await rewriteIfYubagu({
+    text: '这话挺实在的',
+    scene: 'tieba',
+    retryFn: async () => '[SKIP]',
+    logger: { log() {}, warn() {} },
+  })
+  assert.equal(rwSkip.retried, false)
+  assert.equal(rwSkip.text, '这话挺实在的')
+
+  // 4. Persona Lab 质量评估与检测器联动
+  const tiebaBadEval = analyzeReplyQuality('会接话不等于会听人说话，这话挺实在的喵', { scene: 'tieba' })
+  assert.ok(tiebaBadEval.score < 70, `贴吧评委腔应明显扣分，实际=${tiebaBadEval.score}`)
+  assert.ok(tiebaBadEval.yubagu_shapes.includes('s01·打分'))
+
+  // 5. 端到端集成：ProactiveEngine.runTiebaInteract 撞鱼八股时自动整句重说后再发帖
+  const dir = makeTempDir()
+  let store
+  try {
+    store = new DafeiyuStore(dir)
+    store.updateSettings({
+      enabled: true,
+      tieba: {
+        enabled: true,
+        bars: ['大肥鱼'],
+        autonomous_reply_bars: ['大肥鱼'],
+        permissions: { browse: true, reply: true, sub_reply: true },
+        limits: { hourly_write_limit: 10, min_write_interval_seconds: 0 },
+      },
+    })
+    const life = new LifeEngine({ store })
+    const sentReplies = []
+    const fakeTieba = {
+      hasCookie: () => true,
+      canReplyBar: () => ({ ok: true }),
+      listBar: async () => ({ threads: [{ thread_id: '90001', title: '发帖前留半拍再点发送', bar: '大肥鱼', author: '吧友A', reply_num: 3 }] }),
+      readThread: async () => ({
+        thread_id: '90001',
+        title: '发帖前留半拍再点发送',
+        bar: '大肥鱼',
+        posts: [{ floor: 1, post_id: 'p1', author: '吧友A', text: '冲动回完过五分钟就后悔，真不如先憋十秒再发。' }],
+      }),
+      replyThread: async ({ body, content }) => {
+        sentReplies.push(body ?? content)
+        return { ok: true, status: 'confirmed', post_id: 'p2' }
+      },
+    }
+    let llmCallIdx = 0
+    const proactive = new ProactiveEngine({
+      store,
+      life,
+      onebot: { connected: false },
+      tieba: fakeTieba,
+      llmCall: async (prompt) => {
+        llmCallIdx++
+        if (llmCallIdx === 1) return JSON.stringify({ skip: false, reply: '留半拍这个说法好，这话挺实在的喵', sticker_query: null })
+        assert.ok(prompt.includes('撞了鱼八股'), '第二次调用应为鱼八股整句重说提示')
+        return '我每次嘴快回完隔五分钟都想撤回，根本憋不住十秒'
+      },
+    })
+    const res = await proactive.runTiebaInteract({ manual: true, mode: 'go' })
+    assert.equal(res.ok, true)
+    assert.equal(llmCallIdx, 2, '撞鱼八股应触发 1 次整句重说')
+    assert.equal(sentReplies.length, 1)
+    assert.equal(sentReplies[0], '我每次嘴快回完隔五分钟都想撤回，根本憋不住十秒')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })

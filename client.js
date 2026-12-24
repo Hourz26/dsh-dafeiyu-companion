@@ -1224,9 +1224,10 @@ window.__ModuleLoader__.load({
             h('button', { style: btnStyle(false), disabled: busy, onClick: () => { setDraftPersona(livePersona); setMsg?.('已重置为当前线上人设'); } }, '载入当前线上人设'),
             h('button', { style: btnStyle(false), disabled: busy || !candidateTpl, onClick: () => { setDraftPersona(candidateTpl); setMsg?.('已载入去 AI 味候选模板，可先跑 A/B 对比'); } }, '载入去AI味候选模板'),
             h('button', { style: btnStyle(true), disabled: busy || draftPersona.trim() === livePersona.trim(), onClick: applyDraft }, '应用草稿到线上（自动备份）'),
-            h('select', { style: { ...inputStyle, width: 130, marginLeft: 'auto' }, value: scene, onChange: e => setScene(e.target.value) },
+            h('select', { style: { ...inputStyle, width: 145, marginLeft: 'auto' }, value: scene, onChange: e => setScene(e.target.value) },
               h('option', { value: 'private' }, '场景：QQ 私聊'),
-              h('option', { value: 'group' }, '场景：QQ 群聊')
+              h('option', { value: 'group' }, '场景：QQ 群聊'),
+              h('option', { value: 'tieba' }, '场景：贴吧回帖')
             )
           ),
           h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 } },
@@ -1331,7 +1332,7 @@ window.__ModuleLoader__.load({
               )
             ),
             ...(abResult.rows || []).map(row => h('div', { key: row.id, style: { padding: '10px 0', borderTop: '1px solid ' + theme.border } },
-              h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, badge(row.tag), ' ', badge(row.scene === 'group' ? '群聊' : '私聊'), ' ', h('strong', null, row.text)),
+              h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, badge(row.tag), ' ', badge(row.scene === 'tieba' ? '贴吧' : (row.scene === 'group' ? '群聊' : '私聊')), ' ', h('strong', null, row.text)),
               h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 10 } },
                 h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border } },
                   h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between' } },
