@@ -10,6 +10,7 @@ import { ProactiveEngine } from './lib/proactive.mjs'
 import { DshCompanionBridge } from './lib/dsh-bridge.mjs'
 import { TiebaReader } from './lib/tieba-reader.mjs'
 import { StickerEngine } from './lib/sticker-engine.mjs'
+import { LifeSemanticEngine } from './lib/life-semantic.mjs'
 import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
 import { VirtualDisplayManager } from './lib/phone-vdisplay.mjs'
@@ -45,6 +46,14 @@ export async function apply(ctx, config = {}) {
   const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true, delegateLearning: true })
   const tieba = new TiebaReader({ store })
   const stickerEngine = new StickerEngine({ store, logger })
+  const lifeSemantic = new LifeSemanticEngine({ store, stickerEngine, logger })
+  store.onDiaryAdded = row => lifeSemantic.indexDiary(row).catch(() => {})
+  store.onIdleActivityRecorded = row => lifeSemantic.indexIdleActivity(row).catch(() => {})
+  lifeSemantic.backfillMissing({ force: false }).then(res => {
+    if (res?.ok && (res.diaryDone > 0 || res.idleDone > 0)) {
+      logger.info?.(`[大肥鱼陪伴] 日记/见闻向量已补齐：日记 ${res.diaryDone} 篇、见闻 ${res.idleDone} 条 (${res.model})`)
+    }
+  }).catch(() => {})
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
   const vdisplayManager = new VirtualDisplayManager({ store, logger })
@@ -132,11 +141,18 @@ export async function apply(ctx, config = {}) {
 
   // 独立五阶段记忆引擎（向量 + 图谱 + 生命周期衰减 + 混合召回 + 诊断）
   const initSettings = store.getSettings()
-  const embBase = String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
-  const embKey = String(initSettings.stickers?.embedding_api_key || 'workbuddy-local')
-  const embModel = String(initSettings.stickers?.embedding_model || 'bge-m3')
+  const embBase = String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:11435/v1').replace(/\/+$/, '')
+  const embKey = String(initSettings.stickers?.embedding_api_key || 'local-bge')
+  const embModel = String(initSettings.stickers?.embedding_model || 'bge-base-zh-v1.5')
+  const sumBase = String(initSettings.memory?.summary_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
+  const sumKey = String(initSettings.memory?.summary_api_key || 'workbuddy-local')
+  const sumModel = String(initSettings.memory?.summary_model || 'hy4flash')
   const memoryAdapter = createCompanionMemoryAdapter({
     dbPath: join(dataDir, 'memory-engine.sqlite'),
+    getOwnerIds: () => {
+      const oq = String(store.getSettings()?.onebot?.owner_qq || '').trim()
+      return oq ? [oq] : []
+    },
     config: {
       enabled: initSettings.memory?.enabled !== false,
       scopeMode: 'session',
@@ -149,9 +165,9 @@ export async function apply(ctx, config = {}) {
         timeoutMs: 12000,
       },
       summaryProvider: {
-        baseUrl: String(initSettings.memory?.summary_api_base || embBase).replace(/\/+$/, ''),
-        apiKey: String(initSettings.memory?.summary_api_key || embKey),
-        model: String(initSettings.memory?.summary_model || 'hy4flash'),
+        baseUrl: sumBase,
+        apiKey: sumKey,
+        model: sumModel,
         useJsonMode: false,
         timeoutMs: 60000,
       },
@@ -192,10 +208,16 @@ export async function apply(ctx, config = {}) {
     dbPath: join(dataDir, 'learning-engine.sqlite'),
     config: {
       enabled: true,
+      embeddingProvider: {
+        baseUrl: embBase,
+        apiKey: embKey,
+        model: embModel,
+        timeoutMs: 12000,
+      },
       summaryProvider: {
-        baseUrl: String(initSettings.memory?.summary_api_base || embBase).replace(/\/+$/, ''),
-        apiKey: String(initSettings.memory?.summary_api_key || embKey),
-        model: String(initSettings.memory?.summary_model || 'hy4flash'),
+        baseUrl: sumBase,
+        apiKey: sumKey,
+        model: sumModel,
         useJsonMode: false,
         timeoutMs: 60000,
       },
@@ -204,6 +226,12 @@ export async function apply(ctx, config = {}) {
     enableTimers: true,
     getLegacyCards: () => store.listLearningCards({ limit: 500 }),
   })
+  // 启动后后台静默补齐学习引擎缺失的向量（不阻塞启动）
+  learningAdapter.engine.rebuildVectors({ force: false }).then(res => {
+    if (res?.ok && (res.styleDone > 0 || res.jargonDone > 0)) {
+      logger.info?.(`[大肥鱼陪伴] 学习引擎已补齐向量：表达 ${res.styleDone} 条、黑话 ${res.jargonDone} 条 (${res.model})`)
+    }
+  }).catch(() => {})
   try {
     if (!learningAdapter.engine.store.getMeta('legacy_migrated_at')) {
       const legacyCards = store.listLearningCards({ limit: 500 })
@@ -225,6 +253,7 @@ export async function apply(ctx, config = {}) {
     memoryEngine,
     memoryAdapter,
     learningAdapter,
+    lifeSemantic,
     tieba,
     stickerEngine,
     ttsEngine,
@@ -255,6 +284,7 @@ export async function apply(ctx, config = {}) {
     learningAdapter,
     tieba,
     stickerEngine,
+    lifeSemantic,
     llmCall,
     onebot,
     sendToModel,

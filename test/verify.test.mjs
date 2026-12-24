@@ -21,6 +21,7 @@ import { DEFAULT_COMPACTION_SETTINGS, sanitizeCompactionSettings } from '../lib/
 import { buildCompactionTranscript, buildSummaryPrompt, isDafeiyuCompanionSession, selectCompactRange } from '../lib/compaction.mjs'
 import { analyzeReplyQuality, NATURAL_CANDIDATE_PERSONA } from '../lib/persona-lab.mjs'
 import { detectYubagu, rewriteIfYubagu } from '../lib/yubagu-guard.mjs'
+import { formatTurnsForSummary } from '../lib/memory-engine/summarizer.mjs'
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'dafeiyu-test-'))
@@ -2632,6 +2633,16 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     })
     const labBudget = await bridgeBudget.assembleFullPromptForLab({ scene: 'private', query: '测试预算保护' })
     assert.ok(labBudget.dynamic_context.includes('【自学习黑话】「何意味」'), '低预算 800 下自学习块绝不能被五阶段记忆整体切掉')
+
+    // 8. 验证五阶段记忆提炼严格区分「主人」与「群友/其他人」
+    const formatted = formatTurnsForSummary([
+      { role: 'user', user_id: 'qq:3351763568', session_id: 'dafeiyu-qq-private-3351763568', content: '我明天考高数' },
+      { role: 'assistant', user_id: 'qq:3351763568', session_id: 'dafeiyu-qq-private-3351763568', content: '加油呀' },
+      { role: 'user', user_id: 'qq:999888', session_id: 'dafeiyu-qq-group-601649385', content: '[群聊发言者:小明] 我刚买了新显卡' },
+    ], { ownerUserIds: ['3351763568'] })
+    assert.ok(formatted.includes('主人: 我明天考高数'), '主人发言必须明确标注为「主人」')
+    assert.ok(formatted.includes('群友「小明」(qq:999888): 我刚买了新显卡'), '群友发言必须保留昵称与 QQ，绝不与主人混淆')
+    assert.ok(!formatted.includes('用户(qq:3351763568)'), '不得再把主人笼统标成「用户」')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
