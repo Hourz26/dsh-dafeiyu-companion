@@ -1207,6 +1207,29 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const copyABReport = async () => {
+        if (!abResult) return;
+        const lines = [
+          `# 人设实验室 A/B 评测报告（共 ${abResult.count} 题）`,
+          `- A(线上): 规则均分 ${abResult.summary_a?.avg_score} | 平均 ${abResult.summary_a?.avg_chars} 字 | 鱼八股 ${abResult.summary_a?.banned_total} | 亚鱼八股 ${abResult.summary_a?.subtle_total ?? 0} | 句尾喵 ${abResult.summary_a?.trailing_miao_rate ?? 0}%${abResult.summary_a?.avg_judge_score != null ? ` | 盲评 ${abResult.summary_a.avg_judge_score} (胜${abResult.summary_a.judge_wins})` : ''}`,
+          `- B(草稿): 规则均分 ${abResult.summary_b?.avg_score} | 平均 ${abResult.summary_b?.avg_chars} 字 | 鱼八股 ${abResult.summary_b?.banned_total} | 亚鱼八股 ${abResult.summary_b?.subtle_total ?? 0} | 句尾喵 ${abResult.summary_b?.trailing_miao_rate ?? 0}%${abResult.summary_b?.avg_judge_score != null ? ` | 盲评 ${abResult.summary_b.avg_judge_score} (胜${abResult.summary_b.judge_wins})` : ''}`,
+          '',
+        ];
+        for (const r of (abResult.rows || [])) {
+          lines.push(`## [${r.scene}] ${r.tag}：${r.text}`);
+          lines.push(`- A(${r.a?.metrics?.score}分/${r.a?.metrics?.chars}字${r.judge ? `/盲评${r.judge.score_a}` : ''}): ${r.a?.reply}`);
+          lines.push(`- B(${r.b?.metrics?.score}分/${r.b?.metrics?.chars}字${r.judge ? `/盲评${r.judge.score_b}` : ''}): ${r.b?.reply}`);
+          if (r.judge) lines.push(`- 盲评(${r.judge.winner}): ${r.judge.critique}`);
+          lines.push('');
+        }
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          setMsg?.('已复制完整 A/B 评测报告到剪贴板！');
+        } catch {
+          setErrText('剪贴板写入失败，请手动复制页面内容');
+        }
+      };
+
       const toggleScenario = (id) => {
         setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
       };
@@ -1309,6 +1332,7 @@ window.__ModuleLoader__.load({
                 ),
                 h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.map(x => x.id)) }, '全选'),
                 h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.slice(0, 5).map(x => x.id)) }, '默认 5 题'),
+                abResult && h('button', { style: btnStyle(false), disabled: busy, onClick: copyABReport }, '复制 A/B 报告'),
                 h('button', { style: btnStyle(true), disabled: busy, onClick: runAB }, busy ? 'A/B 评测运行中...' : '开始 A/B 对比评测')
               )
             ),
