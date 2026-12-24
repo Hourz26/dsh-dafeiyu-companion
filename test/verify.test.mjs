@@ -2506,6 +2506,11 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
   const plainOk = analyzeReplyQuality('行吧', { scene: 'private' })
   assert.ok(plainOk.score < 100, `普通短句不应虚高满分 100，实际=${plainOk.score}`)
 
+  // 2c. smartSegmentText 无条件尊重显式 ‹split› / 反向 ›split‹ 与短气泡换行（不吞单标点/单串 emoji）
+  assert.deepEqual(smartSegmentText('干嘛呀‹split›😡😡😡', { minChars: 5 }), ['干嘛呀', '😡😡😡'])
+  assert.deepEqual(smartSegmentText('刚逛完steam吧捏\n›split‹\n你找我干嘛呀', { minChars: 5 }), ['刚逛完steam吧捏', '你找我干嘛呀'])
+  assert.deepEqual(smartSegmentText('干嘛呀\n？', { minChars: 5 }), ['干嘛呀', '？'])
+
   // 3. rewriteIfYubagu 仅重试 1 次并采纳干净重说；若返回 [SKIP] 则保留原句不崩溃
   let retryCount = 0
   const rw = await rewriteIfYubagu({
