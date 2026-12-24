@@ -2592,6 +2592,46 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.equal(llmCallIdx, 2, '撞鱼八股应触发 1 次整句重说')
     assert.equal(sentReplies.length, 1)
     assert.equal(sentReplies[0], '我每次嘴快回完隔五分钟都想撤回，根本憋不住十秒')
+
+    // 6. 验证贴吧回帖能召回公开作用域(tieba:<bar>)的学习引擎黑话/表达，绝不触碰私聊作用域
+    let tiebaLearnScope = ''
+    let tiebaPromptSawLearn = false
+    const proactiveWithLearn = new ProactiveEngine({
+      store,
+      life,
+      onebot: { connected: false },
+      tieba: fakeTieba,
+      learningAdapter: {
+        beforeReplyAsync: async (params) => {
+          tiebaLearnScope = params.scopeId
+          return { promptBlock: '【自学习表达参考】「难绷」用于吐槽离谱事件' }
+        },
+      },
+      llmCall: async (prompt) => {
+        if (prompt.includes('【自学习表达参考】「难绷」')) tiebaPromptSawLearn = true
+        return JSON.stringify({ skip: false, reply: '难绷，我每次打完字都想删', sticker_query: null })
+      },
+    })
+    const resLearn = await proactiveWithLearn.runTiebaInteract({ manual: true, mode: 'go' })
+    assert.equal(resLearn.ok, true)
+    assert.equal(tiebaLearnScope, 'tieba:大肥鱼', '贴吧回帖必须使用公开 tieba:<bar> 作用域')
+    assert.equal(tiebaPromptSawLearn, true, '贴吧回帖提示词应注入学习引擎召回块')
+
+    // 7. 验证私聊 dynamic_context_budget=800 且五阶段记忆很长时，自学习块仍受分槽保护不被截断
+    store.updateSettings({ onebot: { owner_qq: '3351763568' }, chat: { dynamic_context_budget: 800 } })
+    const bridgeBudget = new DshCompanionBridge({
+      ctx: {},
+      store,
+      life,
+      memoryAdapter: {
+        beforeReply: async () => ({ promptBlock: '【核心记忆】' + '这是一段很长的五阶段长期记忆内容。'.repeat(30) }),
+      },
+      learningAdapter: {
+        beforeReplyAsync: async () => ({ promptBlock: '【自学习黑话】「何意味」表示没看懂你在说啥' }),
+      },
+    })
+    const labBudget = await bridgeBudget.assembleFullPromptForLab({ scene: 'private', query: '测试预算保护' })
+    assert.ok(labBudget.dynamic_context.includes('【自学习黑话】「何意味」'), '低预算 800 下自学习块绝不能被五阶段记忆整体切掉')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
