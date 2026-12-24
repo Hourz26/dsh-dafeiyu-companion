@@ -317,7 +317,7 @@ export async function apply(ctx, config = {}) {
 
   const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, onebot, proactive, bridge })
 
-  // 启动后台服务（生活状态定时推进、今日节目单、今日穿搭、自动日记/梦境与每日备份）
+  // 启动后台服务（生活状态定时推进、今日节目单、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
   const lifeTimer = setInterval(() => {
     life.runDailyRoutines().catch(() => {})

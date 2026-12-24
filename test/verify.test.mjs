@@ -773,17 +773,15 @@ test('Stickers: private collect shortcut, dafeiyu_sticker tool send, and delete'
   }
 })
 
-test('Outfit, auto nightly diary, morning dream, and SQLite backup rotation', async () => {
+test('Auto nightly diary, morning dream, and SQLite backup rotation (without outfit)', async () => {
   const dir = makeTempDir()
   try {
     const store = new DafeiyuStore(dir)
     store.updateSettings({ backup: { auto_enabled: true, retention_count: 2 } })
     const life = new LifeEngine({ store })
 
-    const outfit = await life.ensureTodayOutfit({ force: true })
-    assert.ok(outfit?.summary, '应生成今日穿搭')
     const dyn = life.buildDynamicContext('')
-    assert.match(dyn, /今日穿搭：/)
+    assert.ok(!dyn.includes('今日穿搭：'), '已移除穿搭功能，动态上下文不应再注入今日穿搭')
 
     const diary = await life.maybeWriteNightlyDiary({ force: true })
     assert.ok(diary?.content)

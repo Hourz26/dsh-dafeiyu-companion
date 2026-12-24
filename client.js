@@ -372,8 +372,8 @@ window.__ModuleLoader__.load({
       {
         id: 'home', icon: 'home', label: '小屋总览',
         subtabs: [
-          { id: 'overview', label: '今日概览', keywords: '状态 精力 心情 穿搭 节目单 日程 纪念日' },
-          { id: 'rhythm', label: '作息与精力', keywords: '睡觉 午休 起床 精力 衰减 恢复 免打扰 时间线 穿搭 日记 梦境' },
+          { id: 'overview', label: '今日概览', keywords: '状态 精力 心情 节目单 日程 纪念日' },
+          { id: 'rhythm', label: '作息与精力', keywords: '睡觉 午休 起床 精力 衰减 恢复 免打扰 时间线 日记 梦境' },
           { id: 'perception', label: '世界感知', keywords: '天气 节气 RSS 网页 感知 城市' },
           { id: 'phone', label: '手机操控', keywords: '手机 ADB 操控 截屏 亮屏 自动化 无线调试 DroidSpace' },
         ],
@@ -2380,7 +2380,6 @@ window.__ModuleLoader__.load({
         compThresholdPct: 12,
         compRetainTokens: 15000,
         compMaxTokens: 6000,
-        outfitEnabled: true,
         autoDiaryEnabled: true,
         autoDreamEnabled: true,
         backupAutoEnabled: true,
@@ -2616,7 +2615,6 @@ window.__ModuleLoader__.load({
             compThresholdPct: Math.round((s.chat?.compaction?.thresholdRatio ?? 0.12) * 10000) / 100,
             compRetainTokens: s.chat?.compaction?.retainTokens ?? 15000,
             compMaxTokens: s.chat?.compaction?.maxTokens ?? 6000,
-            outfitEnabled: s.life?.outfit_enabled !== false,
             autoDiaryEnabled: s.life?.auto_diary_enabled !== false,
             autoDreamEnabled: s.life?.auto_dream_enabled !== false,
             backupAutoEnabled: s.backup?.auto_enabled !== false,
@@ -2736,7 +2734,6 @@ window.__ModuleLoader__.load({
           quiet_end_hour: Number(form.quietEnd),
           energy_decay_per_hour: Number(form.energyDecay) || 2.5,
           energy_recover_sleep_per_hour: Number(form.energyRecover) || 11,
-          outfit_enabled: form.outfitEnabled,
           auto_diary_enabled: form.autoDiaryEnabled,
           auto_dream_enabled: form.autoDreamEnabled,
         },
@@ -3091,7 +3088,7 @@ window.__ModuleLoader__.load({
                 field('午休开始小时', h('input', { style: inputStyle, type: 'number', min: 0, max: 23, value: form.napStart, onChange: e => patchForm('napStart', e.target.value) })),
                 field('午休结束小时', h('input', { style: inputStyle, type: 'number', min: 0, max: 23, value: form.napEnd, onChange: e => patchForm('napEnd', e.target.value) }))
               ),
-              checkRow('启用每日穿搭、自动晚安日记与清晨梦境', 'outfitEnabled'),
+              checkRow('启用自动晚安日记', 'autoDiaryEnabled'),
               h('div', { style: { marginTop: 10 } },
                 h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存作息设置')
               )
@@ -3351,20 +3348,6 @@ window.__ModuleLoader__.load({
             )
           ),
 
-          h('div', { style: cardStyle },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
-              h('strong', null, '今日穿搭'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/outfit/refresh', {}, '重新搭配今日穿搭') }, '换一身穿搭')
-            ),
-            data?.outfit
-              ? h('div', { style: { fontSize: 13, lineHeight: 1.6 } },
-                  h('div', null, badge(data.outfit.style || '日常'), ' ', h('strong', null, data.outfit.summary)),
-                  data.outfit.accessories && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 3 } }, '配饰：' + data.outfit.accessories),
-                  data.outfit.note && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, '小鱼说：' + data.outfit.note)
-                )
-              : h('div', { style: { fontSize: 12, color: theme.sub } }, '今天还没搭配穿搭，点右上角生成一套吧~')
-          ),
-
           h('div', { style: gridCols('1.2fr 1fr') },
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 } },
@@ -3421,7 +3404,7 @@ window.__ModuleLoader__.load({
             h('div', { style: cardStyle },
               h('strong', null, '冷场主动暖群'),
               h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px', lineHeight: 1.5 } },
-                '白名单群长时间安静无人说话时，大肥鱼会结合当前时段/天气/穿搭或公开见闻自然冒泡暖场；热闹时不抢话、上次暖群没人理就闭嘴、夜间睡觉时段绝不打扰。'
+                '白名单群长时间安静无人说话时，大肥鱼会结合当前时段/天气或公开见闻自然冒泡暖场；热闹时不抢话、上次暖群没人理就闭嘴、夜间睡觉时段绝不打扰。'
               ),
               checkRow('启用白名单群冷场主动暖群', 'groupWarmEnabled'),
               h('div', { style: gridCols('1fr 1fr 1fr 1fr') },
@@ -3454,7 +3437,7 @@ window.__ModuleLoader__.load({
               h('strong', null, 'QQ 陪伴生活联动'),
               h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
                 checkRow('作息/活动变化自动联动 QQ 自定义在线状态', 'qqAutoSyncStatus'),
-                checkRow('每日结合今日穿搭自动换 1 次 QQ 签名', 'qqAutoSyncSig'),
+                checkRow('每日结合今日心情/节气自动换 1 次 QQ 签名', 'qqAutoSyncSig'),
                 checkRow('私聊思考回复时显示「对方正在输入...」', 'qqTypingIndicator'),
                 checkRow('启用 QQ 空间动态读写与互动', 'qzoneEnabled'),
                 checkRow('主人发新说说自动点赞', 'qzoneAutoLike'),
