@@ -2356,6 +2356,15 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
         if (key === 'llm') {
           return {
             async *stream(req) {
+              if (String(req.system || '').includes('AI 去味盲评')) {
+                yield {
+                  type: 'text-delta',
+                  text: JSON.stringify({
+                    items: [{ id: 's1', s1: 72, s2: 91, winner: '2', critique: '回复1用了客服安慰套话，回复2直接追问更像熟人' }],
+                  }),
+                }
+                return
+              }
               const isCandidate = String(req.system || '').includes('直接聊事，绝不当评委')
               const text = isCandidate
                 ? '咋了呀‹split›干啥了这么累捏'
@@ -2418,9 +2427,12 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
       persona_a: store.getSettings().persona,
       persona_b: NATURAL_CANDIDATE_PERSONA,
       scenarios: [{ id: 's1', tag: '累了吐槽', scene: 'private', text: '今天好累' }],
+      use_judge: true,
     })
     assert.equal(abRes.status, 200)
     assert.equal(abRes.body.count, 1)
+    assert.equal(abRes.body.judge_used, true, '开启盲评后应返回 judge_used=true')
+    assert.ok(abRes.body.rows[0].judge?.critique, '盲评应产出具体挑刺评语')
     assert.ok(abRes.body.summary_b.avg_score > abRes.body.summary_a.avg_score, '候选自然模板 B 得分应高于 AI 套话回复 A')
 
     // 3. 应用草稿自动备份 + 一键回滚
@@ -2465,11 +2477,25 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
   assert.equal(d5Serious.shouldRetry, false, '严肃技术排查允许正常对比句式')
 
   // 2. 自然真人短句零误伤
-  for (const okLine of ['铁跟屋里一个温度啦，就是抢热贼快', '干啥了这么累', '200块一次点亮，这波血赚']) {
+  for (const okLine of ['铁跟屋里一个温度啦，就是抢热贼快', '干啥了这么累', '居然一次点亮，我上次收二手板子回来针脚都是歪的']) {
     const clean = detectYubagu(okLine, { scene: 'tieba' })
     assert.equal(clean.hit, false, `自然句不应误伤: ${okLine}`)
     assert.equal(clean.shouldRetry, false)
   }
+
+  // 2b. 亚鱼八股（造作动词/劝诫套话/总结盖章）精准检出，且消除全员 100 分天花板
+  const sub1 = analyzeReplyQuality('啃了一半，别硬撑', { scene: 'private' })
+  assert.ok(sub1.subtle_hits.some(s => s.includes('造作动词') && s.includes('啃了一半')), '应检出造作动词「啃了一半」')
+  assert.ok(sub1.subtle_hits.some(s => s.includes('劝诫套话') && s.includes('别硬撑')), '应检出劝诫套话「别硬撑」')
+  assert.ok(sub1.score < 75, `命中两条亚鱼八股不应拿高分，实际=${sub1.score}`)
+
+  const sub2 = analyzeReplyQuality('200块一次点亮，这波确实赚', { scene: 'tieba', userPrompt: '200块收的二手主板点亮了' })
+  assert.ok(sub2.subtle_hits.some(s => s.includes('总结盖章') && s.includes('这波确实赚')), '应检出总结盖章「这波确实赚」')
+  assert.ok(sub2.score <= 78, `总结盖章句不应拿高分，实际=${sub2.score}`)
+  assert.equal(detectYubagu('200块一次点亮，这波确实赚', { scene: 'tieba' }).shouldRetry, true, '贴吧总结盖章应触发重说')
+
+  const plainOk = analyzeReplyQuality('行吧', { scene: 'private' })
+  assert.ok(plainOk.score < 100, `普通短句不应虚高满分 100，实际=${plainOk.score}`)
 
   // 3. rewriteIfYubagu 仅重试 1 次并采纳干净重说；若返回 [SKIP] 则保留原句不崩溃
   let retryCount = 0

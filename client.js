@@ -1029,6 +1029,7 @@ window.__ModuleLoader__.load({
 
       // A/B eval result
       const [abResult, setAbResult] = React.useState(null);
+      const [useJudge, setUseJudge] = React.useState(true);
 
       // Full prompt preview
       const [previewQuery, setPreviewQuery] = React.useState('今天好累啊，干了一天活腰都要断了');
@@ -1077,7 +1078,13 @@ window.__ModuleLoader__.load({
         fontWeight: active ? 600 : 500,
       });
 
-      const scoreColor = (sc) => sc >= 85 ? theme.ok : sc >= 65 ? theme.warn : theme.danger;
+      const scoreColor = (sc) => sc >= 88 ? theme.ok : sc >= 72 ? theme.warn : theme.danger;
+      const tagColor = (t) => {
+        const s = String(t || '');
+        if (/鱼八股|套话|动作|Markdown|造作|劝诫|总结|复述|禁标点/.test(s)) return theme.danger;
+        if (/句号|偏长|句尾喵|emoji/.test(s)) return theme.warn;
+        return theme.sub;
+      };
 
       const sendSandbox = async (presetText = null) => {
         const content = String(presetText !== null ? presetText : chatInput).trim();
@@ -1129,10 +1136,12 @@ window.__ModuleLoader__.load({
               persona_b: draftPersona,
               role_name: roleName,
               scenarios: picked,
+              use_judge: useJudge,
             }),
           });
           setAbResult(res);
-          setMsg?.(`A/B 评测完成（共 ${res.count} 题）：当前线上均分 ${res.summary_a?.avg_score} vs 草稿候选均分 ${res.summary_b?.avg_score}`);
+          const judgeHint = res.judge_used ? ` · 盲评 A ${res.summary_a?.avg_judge_score} vs B ${res.summary_b?.avg_judge_score}` : '';
+          setMsg?.(`A/B 评测完成（共 ${res.count} 题）：规则 A ${res.summary_a?.avg_score} vs B ${res.summary_b?.avg_score}${judgeHint}`);
         } catch (err) {
           setErrText(String(err?.message || err));
         } finally {
@@ -1271,7 +1280,7 @@ window.__ModuleLoader__.load({
                     m.metrics && h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 } },
                       badge(`自然度 ${m.metrics.score}`, scoreColor(m.metrics.score)),
                       badge(`${m.metrics.chars}字`),
-                      ...(m.metrics.tags || []).map((t, ti) => badge(t, t.includes('套话') || t.includes('动作') || t.includes('Markdown') ? theme.danger : theme.sub))
+                      ...(m.metrics.tags || []).map((t, ti) => badge(t, tagColor(t)))
                     )
                   )
             ))
@@ -1293,7 +1302,11 @@ window.__ModuleLoader__.load({
           h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
               h('strong', null, `选择评测用例（已选 ${selectedIds.length} 条，建议 4~6 条速度快）`),
-              h('div', { style: { display: 'flex', gap: 6 } },
+              h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('label', { style: { display: 'flex', gap: 5, alignItems: 'center', fontSize: 12.5, cursor: 'pointer', color: theme.text } },
+                  h('input', { type: 'checkbox', checked: useJudge, onChange: e => setUseJudge(e.target.checked) }),
+                  'AI 盲评挑刺'
+                ),
                 h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.map(x => x.id)) }, '全选'),
                 h('button', { style: btnStyle(false), disabled: busy, onClick: () => setSelectedIds(scenarios.slice(0, 5).map(x => x.id)) }, '默认 5 题'),
                 h('button', { style: btnStyle(true), disabled: busy, onClick: runAB }, busy ? 'A/B 评测运行中...' : '开始 A/B 对比评测')
@@ -1313,47 +1326,63 @@ window.__ModuleLoader__.load({
           abResult && h('div', { style: cardStyle },
             h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 10, marginBottom: 12 } },
               h('div', { style: { padding: 12, borderRadius: 10, border: '1px solid ' + theme.border, background: theme.bg } },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
                   h('strong', null, 'A · 当前线上人设'),
-                  badge(`均分 ${abResult.summary_a?.avg_score}`, scoreColor(abResult.summary_a?.avg_score || 0))
+                  h('div', { style: { display: 'flex', gap: 5 } },
+                    badge(`规则 ${abResult.summary_a?.avg_score}`, scoreColor(abResult.summary_a?.avg_score || 0)),
+                    abResult.summary_a?.avg_judge_score != null && badge(`盲评 ${abResult.summary_a.avg_judge_score} · 胜${abResult.summary_a.judge_wins}`, scoreColor(abResult.summary_a.avg_judge_score))
+                  )
                 ),
                 h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } },
-                  `平均 ${abResult.summary_a?.avg_chars} 字 · AI套话 ${abResult.summary_a?.banned_total} 次 · 句号 ${abResult.summary_a?.period_total} 个 · 句末emoji ${abResult.summary_a?.trailing_emoji_rate}%`
+                  `平均 ${abResult.summary_a?.avg_chars} 字 · 鱼八股 ${abResult.summary_a?.banned_total} · 亚鱼八股 ${abResult.summary_a?.subtle_total ?? 0} · 句号 ${abResult.summary_a?.period_total} · 句尾喵 ${abResult.summary_a?.trailing_miao_rate ?? 0}%`
                 )
               ),
               h('div', { style: { padding: 12, borderRadius: 10, border: '1px solid ' + theme.accent, background: theme.soft } },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
                   h('strong', null, 'B · 草稿候选人设'),
-                  badge(`均分 ${abResult.summary_b?.avg_score}`, scoreColor(abResult.summary_b?.avg_score || 0))
+                  h('div', { style: { display: 'flex', gap: 5 } },
+                    badge(`规则 ${abResult.summary_b?.avg_score}`, scoreColor(abResult.summary_b?.avg_score || 0)),
+                    abResult.summary_b?.avg_judge_score != null && badge(`盲评 ${abResult.summary_b.avg_judge_score} · 胜${abResult.summary_b.judge_wins}`, scoreColor(abResult.summary_b.avg_judge_score))
+                  )
                 ),
                 h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } },
-                  `平均 ${abResult.summary_b?.avg_chars} 字 · AI套话 ${abResult.summary_b?.banned_total} 次 · 句号 ${abResult.summary_b?.period_total} 个 · 句末emoji ${abResult.summary_b?.trailing_emoji_rate}%`
+                  `平均 ${abResult.summary_b?.avg_chars} 字 · 鱼八股 ${abResult.summary_b?.banned_total} · 亚鱼八股 ${abResult.summary_b?.subtle_total ?? 0} · 句号 ${abResult.summary_b?.period_total} · 句尾喵 ${abResult.summary_b?.trailing_miao_rate ?? 0}%`
                 )
               )
             ),
             ...(abResult.rows || []).map(row => h('div', { key: row.id, style: { padding: '10px 0', borderTop: '1px solid ' + theme.border } },
               h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, badge(row.tag), ' ', badge(row.scene === 'tieba' ? '贴吧' : (row.scene === 'group' ? '群聊' : '私聊')), ' ', h('strong', null, row.text)),
               h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 10 } },
-                h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border } },
-                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between' } },
+                h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + (row.judge?.winner === 'A' ? theme.ok : theme.border) } },
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between', gap: 4 } },
                     h('span', null, 'A · 线上'),
-                    badge(`${row.a?.metrics?.score ?? 0}分`, scoreColor(row.a?.metrics?.score ?? 0))
+                    h('span', { style: { display: 'flex', gap: 4 } },
+                      badge(`规则 ${row.a?.metrics?.score ?? 0}`, scoreColor(row.a?.metrics?.score ?? 0)),
+                      row.judge && badge(`盲评 ${row.judge.score_a}`, scoreColor(row.judge.score_a))
+                    )
                   ),
                   h('div', { style: { fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' } }, (row.a?.segments || [row.a?.reply]).join('\n—\n')),
                   h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 } },
-                    ...(row.a?.metrics?.tags || []).map((t, i) => badge(t))
+                    ...(row.a?.metrics?.tags || []).map((t, i) => badge(t, tagColor(t)))
                   )
                 ),
-                h('div', { style: { padding: 10, borderRadius: 10, background: theme.soft, border: '1px solid ' + theme.border } },
-                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between' } },
+                h('div', { style: { padding: 10, borderRadius: 10, background: theme.soft, border: '1px solid ' + (row.judge?.winner === 'B' ? theme.ok : theme.border) } },
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4, display: 'flex', justifyContent: 'space-between', gap: 4 } },
                     h('span', null, 'B · 草稿'),
-                    badge(`${row.b?.metrics?.score ?? 0}分`, scoreColor(row.b?.metrics?.score ?? 0))
+                    h('span', { style: { display: 'flex', gap: 4 } },
+                      badge(`规则 ${row.b?.metrics?.score ?? 0}`, scoreColor(row.b?.metrics?.score ?? 0)),
+                      row.judge && badge(`盲评 ${row.judge.score_b}`, scoreColor(row.judge.score_b))
+                    )
                   ),
                   h('div', { style: { fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' } }, (row.b?.segments || [row.b?.reply]).join('\n—\n')),
                   h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 } },
-                    ...(row.b?.metrics?.tags || []).map((t, i) => badge(t))
+                    ...(row.b?.metrics?.tags || []).map((t, i) => badge(t, tagColor(t)))
                   )
                 )
+              ),
+              row.judge && h('div', { style: { marginTop: 6, padding: '6px 10px', borderRadius: 8, background: theme.bg, border: '1px dashed ' + theme.border, fontSize: 12, color: theme.sub, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                badge(row.judge.winner === 'B' ? '盲评胜：B 草稿' : (row.judge.winner === 'A' ? '盲评胜：A 线上' : '盲评：平局'), row.judge.winner === 'tie' ? theme.sub : theme.ok),
+                h('span', null, row.judge.critique || '无额外挑刺')
               )
             ))
           )
