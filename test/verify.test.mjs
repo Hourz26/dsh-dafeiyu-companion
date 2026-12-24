@@ -2641,6 +2641,32 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.ok(formatted.includes('主人: 我明天考高数'), '主人发言必须明确标注为「主人」')
     assert.ok(formatted.includes('群友「小明」(qq:999888): 我刚买了新显卡'), '群友发言必须保留昵称与 QQ，绝不与主人混淆')
     assert.ok(!formatted.includes('用户(qq:3351763568)'), '不得再把主人笼统标成「用户」')
+
+    // 9. 验证兜底概率语音/表情包会回传给大肥鱼下一轮上下文，且新轮次结束后自动清理过期提示
+    let capturedCtxFn = null
+    const bridgeMedia = new DshCompanionBridge({
+      ctx: {
+        systemPrompt: {
+          section() {},
+          context(spec) { capturedCtxFn = spec.text },
+        },
+        tools: { register() {} },
+        on() {},
+      },
+      store,
+      life,
+    })
+    bridgeMedia.install()
+    const t0 = Date.now()
+    bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'voice', text: '晚安好梦呀', durationSec: 2, alsoSentText: false, at: t0 })
+    bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'sticker', name: '害羞爱心鱼', pack: '默认图包', emotion: '害羞', at: t0 + 500 })
+    const fakeAgent = { session: { id: 'dafeiyu-qq-private-3351763568' } }
+    const ctxWithMedia = capturedCtxFn({ agent: fakeAgent })
+    assert.ok(ctxWithMedia.includes('语音消息「晚安好梦呀」'), '下一轮上下文应告知大肥鱼上一轮发了兜底语音')
+    assert.ok(ctxWithMedia.includes('表情包「害羞爱心鱼」'), '下一轮上下文应告知大肥鱼上一轮发了哪张兜底表情包')
+    bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'clear_before', beforeTs: t0 + 1000 })
+    const ctxAfterClear = capturedCtxFn({ agent: fakeAgent })
+    assert.ok(!ctxAfterClear.includes('害羞爱心鱼'), '新一轮完成后应清理已消费的上一轮兜底媒体提示')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })

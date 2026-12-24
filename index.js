@@ -311,6 +311,7 @@ export async function apply(ctx, config = {}) {
     sendToModel,
     sendGroupToModel,
     proactive,
+    onAutoMediaSent: info => bridge.noteAutoMediaSent(info),
     logger,
   })
   pipeline.attach()
