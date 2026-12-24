@@ -2356,6 +2356,11 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
         if (key === 'llm') {
           return {
             async *stream(req) {
+              for (const m of (req.messages || [])) {
+                if (m.role === 'assistant') {
+                  assert.equal(m.source?.kind, 'model', 'assistant 历史轮次必须带 source.kind=model 以兼容 workbuddy replayState')
+                }
+              }
               if (String(req.system || '').includes('AI 去味盲评')) {
                 yield {
                   type: 'text-delta',
@@ -2415,7 +2420,11 @@ test('Persona Lab: naturalness analyzer, full prompt preview, sandbox chat, A/B 
     const chatRes = await invoke('POST', '/persona-lab/chat', {
       persona: NATURAL_CANDIDATE_PERSONA,
       scene: 'private',
-      messages: [{ role: 'user', text: '今天好累啊' }],
+      messages: [
+        { role: 'user', text: '在干嘛呢' },
+        { role: 'assistant', text: '正瘫着呢' },
+        { role: 'user', text: '今天好累啊' },
+      ],
     })
     assert.equal(chatRes.status, 200)
     assert.equal(chatRes.body.ok, true)
