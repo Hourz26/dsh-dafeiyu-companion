@@ -322,3 +322,119 @@ test('Tieba browsing feeds Learning Engine v2 review queue directly and retires 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Learning Engine v2 vector integration: zero-overlap style recall, jargon semantic assist, style dedup & rebuild API', async () => {
+  // 4D 语义向量模拟：dim0=催促/太晚, dim1=划算/血赚, dim2=提前唱衰/贷款, dim3=无关技术
+  let embedCalls = 0;
+  const mockEmbedder = async (text) => {
+    embedCalls++;
+    const s = String(text || '');
+    if (s.includes('太晚') || s.includes('黄花菜') || s.includes('打一半')) return Float32Array.from([0.98, 0.05, 0.02, 0.02]);
+    if (s.includes('划算') || s.includes('纯赚') || s.includes('便宜')) return Float32Array.from([0.05, 0.98, 0.02, 0.02]);
+    if (s.includes('贷款') || s.includes('提前预设胜负') || s.includes('提前算输赢')) return Float32Array.from([0.02, 0.05, 0.98, 0.02]);
+    return Float32Array.from([0.02, 0.02, 0.02, 0.99]);
+  };
+
+  const adapter = createCompanionLearningAdapter({
+    dbPath: ':memory:',
+    enableTimers: false,
+    embedder: mockEmbedder,
+    config: {
+      batchMinMessages: 2,
+      personaEvolutionEnabled: false,
+      jargonEnabled: true,
+      styleEnabled: true,
+      styleMinVectorScore: 0.5,
+      jargonSemanticThreshold: 0.7,
+      styleDedupThreshold: 0.87,
+    },
+    llmJson: async ({ systemPrompt }) => {
+      if (systemPrompt.includes('Few-shot')) {
+        return {
+          items: [
+            { kind: 'expression', situation: '吐槽反应慢', label: '都打一半了才发', example_user: '怎么打一半了才发', meaning: '吐槽对方动作太晚', confidence: 0.88 },
+          ],
+        };
+      }
+      return { items: [] };
+    },
+  });
+
+  try {
+    // 1. 写入表达与黑话并重建向量
+    adapter.engine.store.upsertStyleSample({
+      kind: 'expression',
+      scopeId: 'global',
+      situation: '日常聊天',
+      label: '半决赛打一半才发',
+      meaning: '吐槽对方动作太晚',
+      status: 'approved',
+      sourceType: 'manual',
+    });
+    adapter.engine.store.upsertStyleSample({
+      kind: 'expression',
+      scopeId: 'global',
+      situation: '日常聊天',
+      label: '纯赚了',
+      meaning: '白得好处感觉很划算',
+      status: 'approved',
+      sourceType: 'manual',
+    });
+    adapter.engine.store.upsertJargon({
+      term: '贷款',
+      scopeId: 'global',
+      isGlobal: true,
+      meaning: '比赛还没打就提前预设胜负',
+      status: 'approved',
+      sourceType: 'manual',
+    });
+
+    const rebuildRes = await adapter.handleApiRequest({ method: 'POST', path: '/rebuild-vectors', body: { force: false } });
+    assert.equal(rebuildRes.status, 200);
+    assert.equal(rebuildRes.body.ok, true);
+    assert.equal(rebuildRes.body.styleDone, 2);
+    assert.equal(rebuildRes.body.jargonDone, 1);
+
+    const stats = adapter.engine.store.getStats();
+    assert.equal(stats.styleVectors, 2);
+    assert.equal(stats.jargonVectors, 1);
+
+    // 2. 零词面重叠的语义表达召回（"黄花菜都凉了" -> "半决赛打一半才发"）
+    const styleHit = await adapter.beforeReplyAsync({
+      scopeId: 'global',
+      query: '黄花菜都凉了',
+      recordUse: false,
+    });
+    assert.equal(styleHit.vectorUsed, true);
+    assert.equal(styleHit.styles.length, 1);
+    assert.equal(styleHit.styles[0].label, '半决赛打一半才发');
+
+    // 3. 无关技术句应被向量阈值过滤掉（0 误触）
+    const noHit = await adapter.beforeReplyAsync({
+      scopeId: 'global',
+      query: 'TCP滑动窗口协议调优',
+      recordUse: false,
+    });
+    assert.equal(noHit.styles.length, 0);
+    assert.equal(noHit.jargon.length, 0);
+
+    // 4. 零额外推理复用外部 queryVector（不增加 embedCalls）
+    const callsBeforeReuse = embedCalls;
+    const reused = await adapter.beforeReplyAsync({
+      scopeId: 'global',
+      query: '比赛还没打就提前算输赢',
+      queryVector: Float32Array.from([0.02, 0.05, 0.98, 0.02]),
+      recordUse: false,
+    });
+    assert.equal(embedCalls, callsBeforeReuse, '传入 queryVector 时不应重复请求 embedding');
+    assert.equal(reused.jargon.some(j => j.term === '贷款'), true, '高置信度语义补召回命中黑话「贷款」');
+
+    // 5. 语义去重：mineStyleBatch 遇到同义表达应跳过，不重复建条目
+    adapter.ingestMessage({ chatType: 'private', targetId: '1', userId: '1', role: 'user', content: '怎么打一半了才发呀' });
+    adapter.ingestMessage({ chatType: 'private', targetId: '1', userId: '1', role: 'user', content: '真的动作太晚了' });
+    const cycleRes = await adapter.engine.runLearningCycle({ scopeId: 'private:1', force: true });
+    assert.equal(cycleRes.styleCreated, 0, '语义相似度 >= 0.87 的同义表达应被去重跳过');
+  } finally {
+    await adapter.close();
+  }
+});

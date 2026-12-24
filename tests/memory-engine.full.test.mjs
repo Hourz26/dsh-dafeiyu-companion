@@ -264,6 +264,56 @@ async function main() {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 
+    // 9. 语义门限过滤（无关句不误召回）+ 语义去重（同义复述不重复建条目）
+    const semAdapter = createCompanionMemoryAdapter({
+      dbPath: ':memory:',
+      enableTimers: false,
+      config: {
+        scopeMode: 'session',
+        semanticDedupThreshold: 0.90,
+        recall: { topK: 5, recentCount: 0, minScore: 0.54, minSemantic: 0.38 },
+        embeddingProvider: { baseUrl: mock.baseUrl, apiKey: 'test', model: 'mock-bge-4d' },
+        summaryProvider: { baseUrl: mock.baseUrl, apiKey: 'test', model: 'mock-summarizer' },
+      },
+    });
+    try {
+      await semAdapter.engine.upsertMemory({
+        layer: 'dynamic',
+        memoryType: 'preference',
+        personaId: 'dafeiyu',
+        channel: 'qq',
+        sessionId: 'qq:private:99',
+        userId: 'qq:99',
+        content: '老哥特别喜欢吃重庆麻辣火锅',
+        importance: 0.9,
+      });
+      // 无关查询（猫 vs 火锅在 mock 空间几乎正交，sim ~ 0.11 < 0.38）必须被过滤
+      const unrelated = await semAdapter.beforeReply({
+        personaId: 'dafeiyu',
+        channel: 'qq',
+        sessionId: 'qq:private:99',
+        userId: '99',
+        mergedUserText: '猫猫今天怎么样',
+      });
+      assert.equal(unrelated.recalled.length, 0, 'minSemantic 应过滤掉无关记忆');
+      assert.ok(unrelated.queryVector && unrelated.queryVector.length === 4, 'beforeReply 应透出 queryVector 供学习引擎复用');
+
+      // 同义总结（"老哥喜欢吃微辣火锅，不吃香菜" 与已有火锅记忆在 mock 空间高度重合 >= 0.90）应触发语义去重
+      semAdapter.afterReply({
+        personaId: 'dafeiyu',
+        channel: 'qq',
+        sessionId: 'qq:private:99',
+        userId: '99',
+        mergedUserText: '晚上去吃火锅',
+        assistantReply: '好呀走起',
+      });
+      const dupSum = await semAdapter.engine.summarizeNow({ personaId: 'dafeiyu', sessionId: 'qq:private:99' });
+      assert.equal(dupSum.createdMemories, 1, '火锅同义记忆应被语义去重，仅新增星野书店一条');
+      assert.equal(dupSum.skippedDuplicates, 1, '应记录 1 条语义去重');
+    } finally {
+      await semAdapter.close();
+    }
+
     console.log('ALL 5 PHASES FULL TEST PASSED!');
   } finally {
     await adapter.close();
