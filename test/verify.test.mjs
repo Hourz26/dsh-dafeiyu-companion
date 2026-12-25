@@ -2993,6 +2993,17 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const gwHint = await gw.buildPromptHint('今天又倒霉了，峰哥怎么评价')
     assert.ok(gwHint.includes('峰哥') && gwHint.includes('这是好事儿啊'), '梗Wiki 应在语义/关键词命中时返回人物梗与代表语录')
 
+    // 验证梗Wiki 词条合并进 Learning Engine v2 黑话词典（learn_jargon）且尊重手动拒绝状态、不重复双轨注入
+    const { createCompanionLearningAdapter } = await import('../lib/learning-engine/adapter-companion.mjs')
+    const learnMerge = createCompanionLearningAdapter({ dbPath: ':memory:', enableTimers: false })
+    gw.learningAdapter = learnMerge
+    const mergedCnt = gw.syncAllToLearning()
+    assert.equal(mergedCnt, 2, '梗Wiki 词条应合并写入 Learning Engine v2 的 learn_jargon')
+    const mergedJargons = learnMerge.engine.store.listJargon({ limit: 20 })
+    assert.ok(mergedJargons.some(j => j.term === '峰哥' && j.source_type === 'gengwiki' && j.status === 'approved'))
+    assert.equal(await gw.buildPromptHint('峰哥'), '', '合并进 Learning Engine v2 后不再重复注入单独的 GengWiki 块')
+    await learnMerge.close()
+
     const { existsSync } = await import('node:fs')
     const { MemeForge } = await import('../lib/meme-forge.mjs')
     const forge = new MemeForge({ store })

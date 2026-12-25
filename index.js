@@ -50,9 +50,6 @@ export async function apply(ctx, config = {}) {
   const tieba = new TiebaReader({ store })
   const stickerEngine = new StickerEngine({ store, logger })
   const memeEngine = new MemeEngine({ store, stickerEngine, logger })
-  const gengWiki = new GengWikiEngine({ store, stickerEngine, logger })
-  gengWiki.startPeriodicSync()
-  const memeForge = new MemeForge({ store, logger })
   const lifeSemantic = new LifeSemanticEngine({ store, stickerEngine, logger })
   store.onDiaryAdded = row => lifeSemantic.indexDiary(row).catch(() => {})
   store.onIdleActivityRecorded = row => lifeSemantic.indexIdleActivity(row).catch(() => {})
@@ -260,6 +257,10 @@ export async function apply(ctx, config = {}) {
   } catch (err) {
     logger.warn?.('[大肥鱼陪伴] 旧学习规则迁移跳过:', err?.message || err)
   }
+
+  const gengWiki = new GengWikiEngine({ store, stickerEngine, learningAdapter, logger })
+  gengWiki.startPeriodicSync()
+  const memeForge = new MemeForge({ store, logger })
 
   let pipeline = null
 
