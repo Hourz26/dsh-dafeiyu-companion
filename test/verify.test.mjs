@@ -2670,6 +2670,29 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'clear_before', beforeTs: t0 + 1000 })
     const ctxAfterClear = capturedCtxFn({ agent: fakeAgent })
     assert.ok(!ctxAfterClear.includes('害羞爱心鱼'), '新一轮完成后应清理已消费的上一轮兜底媒体提示')
+
+    // 10. 验证 dafeiyu_memory(search) 同时检索五阶段向量记忆库与旧库并去重合并
+    const memTools = new Map()
+    const bridgeMemSearch = new DshCompanionBridge({
+      ctx: {
+        systemPrompt: { section() {}, context() {} },
+        tools: { register(spec) { memTools.set(spec.name, spec.execute) } },
+        on() {},
+      },
+      store,
+      life,
+      memoryAdapter: {
+        beforeReply: async () => ({
+          items: [{ id: 'v5-1', memoryType: 'episode', content: '主人最爱吃楼下那家烤红薯', score: 0.91 }],
+        }),
+      },
+    })
+    bridgeMemSearch.install()
+    const memSearchExec = memTools.get('dafeiyu_memory')
+    const memSearchRes = await memSearchExec({ operation: 'search', query: '烤红薯' }, { agent: fakeAgent })
+    assert.equal(memSearchRes.ok, true)
+    assert.equal(memSearchRes.v5_count, 1)
+    assert.ok(memSearchRes.items.some(it => it.content.includes('烤红薯') && it.source === 'v5_vector'))
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
