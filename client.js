@@ -1728,7 +1728,7 @@ window.__ModuleLoader__.load({
         const tidM = /tid:(\d+)/.exec(s);
         if (!tidM) return '';
         const pidM = /pid:(\d+)/.exec(s);
-        return pidM ? `https://tieba.baidu.com/p/${tidM[1]}?pid=${pidM[1]}#${pidM[1]}` : `https://tieba.baidu.com/p/${tidM[1]}`;
+        return pidM ? `https://tieba.baidu.com/p/${tidM[1]}?pid=${pidM[1]}&cid=0#${pidM[1]}` : `https://tieba.baidu.com/p/${tidM[1]}`;
       };
 
       return h('div', null,
@@ -4082,18 +4082,26 @@ window.__ModuleLoader__.load({
             const pid = String(row.post_id || d.post_id || r.post_id || d.receipt?.post_id || '').trim();
             const bar = String(row.bar || d.bar || '').trim();
             if (/^\d+$/.test(tid)) {
-              const href = /^\d+$/.test(pid) ? `https://tieba.baidu.com/p/${tid}?pid=${pid}#${pid}` : `https://tieba.baidu.com/p/${tid}`;
-              return { href, label: /^\d+$/.test(pid) ? '直达楼层' : '直达帖子' };
+              const threadHref = `https://tieba.baidu.com/p/${tid}`;
+              const hasPid = /^\d+$/.test(pid);
+              const href = hasPid ? `${threadHref}?pid=${pid}&cid=0#${pid}` : threadHref;
+              return { href, label: hasPid ? '直达楼层' : '直达帖子', threadHref: hasPid ? threadHref : '' };
             }
             if (bar) {
-              return { href: `https://tieba.baidu.com/f?kw=${encodeURIComponent(bar)}`, label: `去${bar}吧` };
+              return { href: `https://tieba.baidu.com/f?kw=${encodeURIComponent(bar)}`, label: `去${bar}吧`, threadHref: '' };
             }
             return null;
           };
-          const linkEl = (link) => link && h('a', {
-            href: link.href, target: '_blank', rel: 'noopener noreferrer',
-            style: { display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500, color: theme.accent, background: theme.soft, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
-          }, link.label);
+          const linkEl = (link) => link && h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+            h('a', {
+              href: link.href, target: '_blank', rel: 'noopener noreferrer',
+              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500, color: theme.accent, background: theme.soft, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
+            }, link.label),
+            link.threadHref && h('a', {
+              href: link.threadHref, target: '_blank', rel: 'noopener noreferrer',
+              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 7px', borderRadius: 999, fontSize: 11, color: theme.sub, background: theme.bg, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
+            }, '原帖')
+          );
 
           const showQq = auditChannel === 'all' || auditChannel === 'qq';
           const showTieba = auditChannel === 'all' || auditChannel === 'tieba';
