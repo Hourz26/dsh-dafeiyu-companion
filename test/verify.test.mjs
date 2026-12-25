@@ -2794,10 +2794,21 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.ok(selfCtx.includes('二六型大肥鱼'), '贴吧上下文应保留公开核心设定')
     assert.ok(selfCtx.includes('番茄蛋汤配米饭'), '贴吧上下文应接入 v5 贴吧向量记忆')
     assert.ok(selfCtx.includes('哈哈这思考链也太离谱了'), '贴吧上下文应带入近期真实贴吧发言')
-    assert.ok(selfCtx.includes('番茄多放俩才够味'), '贴吧上下文应召回旧库 kind=tieba 长期记忆')
-    assert.equal(selfCtx.split('哈哈这思考链也太离谱了').length - 1, 1, '短期发言与旧库贴吧记忆重复时应自动去重，不出现两份')
+    assert.ok(!selfCtx.includes('番茄多放俩才够味'), '挂载 v5 动态记忆引擎后应完全走 v5，不再重复双轨检索旧库')
     assert.ok(selfCtx.includes('魂游算不算小众'), '贴吧上下文应带入近期公开逛吧见闻')
     assert.ok(!selfCtx.includes('主人') && !selfCtx.includes('吵醒') && !selfCtx.includes('不宽裕'), '贴吧上下文绝不能泄露主人私聊状态或隐私设定')
+
+    // 降级验证：无 v5 memoryAdapter 时自动回退旧库 kind=tieba 且与 outbox 去重
+    const proactiveTiebaFallback = new ProactiveEngine({
+      store,
+      life,
+      memoryEngine: tiebaMemEngine,
+      onebot: { connected: true },
+      sendToModel: async () => '',
+    })
+    const fallbackCtx = await proactiveTiebaFallback._buildTiebaSelfContext('大肥鱼', '番茄蛋汤 思考链')
+    assert.ok(fallbackCtx.includes('番茄多放俩才够味'), '无 v5 时应降级召回旧库 kind=tieba 长期记忆')
+    assert.equal(fallbackCtx.split('哈哈这思考链也太离谱了').length - 1, 1, '降级模式下短期发言与旧库贴吧记忆重复时应自动去重')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
