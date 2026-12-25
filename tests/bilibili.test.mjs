@@ -326,3 +326,77 @@ test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('单轨自主意识唤醒（Unified Heartbeat）：每次只做 1 件事 + 间隔门控 + 休息零外部调用', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-hb-'))
+  try {
+    // 北京时间 15:00（UTC 07:00）
+    let currentNow = Date.UTC(2026, 11, 25, 7, 0, 0)
+    const store = new DafeiyuStore(dir, { now: () => currentNow })
+    store.updateSettings({
+      onebot: { ...store.getSettings().onebot, owner_qq: '3351763568' },
+      proactive: {
+        ...store.getSettings().proactive,
+        enabled: true,
+        unified_heartbeat_enabled: true,
+        heartbeat_interval_minutes: 45,
+        idle_enabled: true,
+        idle_tieba_enabled: true,
+      },
+      tieba: {
+        ...store.getSettings().tieba,
+        enabled: true,
+        bars: ['大肥鱼'],
+        autonomous_reply_bars: ['大肥鱼'],
+        permissions: { ...store.getSettings().tieba.permissions, reply: true },
+      },
+      bilibili: { ...store.getSettings().bilibili, enabled: true },
+    })
+
+    const executed = []
+    let nextDecision = { action: 'bilibili_scroll', reason: '下午无聊去B站摸个视频看' }
+    const proactive = new ProactiveEngine({
+      store,
+      life: { tickLifeState: () => ({ sleep_stage: 'awake', activity: '发呆', energy: 80, mood: '开心' }), getUpcomingDates: () => [], isInWakeupGrace: () => false },
+      onebot: { connected: true },
+      tieba: {},
+      bilibili: {},
+      sendToModel: async () => '',
+      llmCall: async () => JSON.stringify(nextDecision),
+      now: () => currentNow,
+    })
+
+    proactive.runIdleBilibiliScroll = async () => { executed.push('bilibili_scroll'); return { ok: true } }
+    proactive.runTiebaInteract = async () => { executed.push('tieba_interact'); return { ok: true } }
+    proactive.runIdleTiebaBrowse = async () => { executed.push('tieba_browse'); return { ok: true } }
+    proactive.evaluateOnce = async () => { executed.push('qq_private'); return { sent: true } }
+    proactive.evaluateGroupWarmOnce = async () => { executed.push('qq_group'); return { sent: true } }
+
+    // 1. 首次唤醒：选 bilibili_scroll，只执行 B站 1 件事，绝不触发贴吧/QQ
+    const r1 = await proactive.runUnifiedHeartbeat({ manual: false })
+    assert.equal(r1.ok, true)
+    assert.equal(r1.action, 'bilibili_scroll')
+    assert.deepEqual(executed, ['bilibili_scroll'])
+    assert.ok(r1.available.includes('bilibili_scroll'))
+    assert.ok(r1.available.includes('tieba_interact'))
+    assert.ok(r1.available.includes('rest'))
+
+    // 2. 10 分钟后再次 tick：未到 45 分钟唤醒间隔，直接跳过（0 LLM 调用）
+    currentNow += 10 * 60000
+    const r2 = await proactive.runUnifiedHeartbeat({ manual: false })
+    assert.equal(r2.skipped, true)
+    assert.deepEqual(executed, ['bilibili_scroll'])
+
+    // 3. 55 分钟后再次唤醒：选 rest，不调用任何平台
+    currentNow += 55 * 60000
+    nextDecision = { action: 'rest', reason: '累了发会呆' }
+    const r3 = await proactive.runUnifiedHeartbeat({ manual: false })
+    assert.equal(r3.ok, true)
+    assert.equal(r3.action, 'rest')
+    assert.deepEqual(executed, ['bilibili_scroll'])
+
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

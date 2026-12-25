@@ -2731,15 +2731,17 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
 
     // 12. 验证贴吧逛吧不再独立突发私聊，而是并入 idle_chat 没话题时的备选乐子，且用后标记 shared_to_owner=1
     let capturedIdleHint = ''
+    const fixedAfternoonNow = () => new Date('2026-12-25T15:00:00+08:00').getTime()
+    store.updateLifeState({ sleep_stage: 'awake' })
     const proactiveMerge = new ProactiveEngine({
       store,
-      life,
+      life: new LifeEngine({ store, now: fixedAfternoonNow }),
       onebot: { connected: true, sendPrivateText: async () => ({ message_id: 'pm-merge' }) },
       sendToModel: async ({ text }) => {
         capturedIdleHint = text
         return '刚看Steam吧有人争魂游算不算小众，笑死'
       },
-      now: () => new Date('2026-12-25T15:00:00+08:00').getTime(),
+      now: fixedAfternoonNow,
     })
     store.updateSettings({
       enabled: true,

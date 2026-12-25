@@ -2654,6 +2654,8 @@ window.__ModuleLoader__.load({
             ttsMaxChars: s.tts?.max_chars ?? 100,
             ttsCooldown: s.tts?.cooldown_seconds ?? 30,
             proactiveEnabled: s.proactive?.enabled !== false,
+            unifiedHeartbeatEnabled: s.proactive?.unified_heartbeat_enabled !== false,
+            heartbeatIntervalMinutes: s.proactive?.heartbeat_interval_minutes ?? 45,
             morningEnabled: s.proactive?.morning_greeting_enabled !== false,
             goodnightEnabled: s.proactive?.goodnight_enabled !== false,
             groupGoodnightEnabled: s.proactive?.group_goodnight_enabled !== false,
@@ -2874,6 +2876,8 @@ window.__ModuleLoader__.load({
         learning: { auto_adopt_enabled: form.autoAdoptLearning },
         proactive: {
           enabled: form.proactiveEnabled,
+          unified_heartbeat_enabled: form.unifiedHeartbeatEnabled,
+          heartbeat_interval_minutes: Math.max(15, Math.min(360, Number(form.heartbeatIntervalMinutes) || 45)),
           morning_greeting_enabled: form.morningEnabled,
           goodnight_enabled: form.goodnightEnabled,
           group_goodnight_enabled: form.groupGoodnightEnabled,
@@ -3733,6 +3737,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
                 checkRow('启用主动联系引擎', 'proactiveEnabled'),
                 checkRow('自适应主人作息时机', 'rhythmAdaptEnabled'),
+                checkRow('单轨自主意识唤醒（省 Token：每次由大肥鱼自己选 QQ/贴吧/B站/休息）', 'unifiedHeartbeatEnabled'),
                 checkRow('早安问候（贴合起床节奏）', 'morningEnabled'),
                 checkRow('私聊睡前主动道晚安', 'goodnightEnabled'),
                 checkRow('白名单活跃群睡前道晚安', 'groupGoodnightEnabled'),
@@ -3744,6 +3749,7 @@ window.__ModuleLoader__.load({
                 checkRow('逛吧见闻并入空闲搭话备选话题', 'idleShareToOwner')
               ),
               h('div', { style: gridCols('1fr 1fr 1fr') },
+                field('单轨唤醒间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 15, max: 360, value: form.heartbeatIntervalMinutes, onChange: e => patchForm('heartbeatIntervalMinutes', e.target.value) })),
                 field('每日主动上限', h('input', { style: inputStyle, type: 'number', value: form.dailyLimit, onChange: e => patchForm('dailyLimit', e.target.value) })),
                 field('最小间隔 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.minInterval, onChange: e => patchForm('minInterval', e.target.value) })),
                 field('空闲判定 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.idleAfterMinutes, onChange: e => patchForm('idleAfterMinutes', e.target.value) })),
@@ -3752,6 +3758,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
                 h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存主动配置'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/heartbeat', {}, '立即自主唤醒一次') }, '🧠 立即自主唤醒一次'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估一次'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '测试群晚安')
               )
