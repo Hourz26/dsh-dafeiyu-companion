@@ -2486,6 +2486,13 @@ window.__ModuleLoader__.load({
       const [memeVibe, setMemeVibe] = React.useState('抽象');
       const [memeHint, setMemeHint] = React.useState('');
       const [memeDataUrl, setMemeDataUrl] = React.useState('');
+      const [gwState, setGwState] = React.useState({ status: null, trending: [], loading: false });
+      const [gwApiKey, setGwApiKey] = React.useState('');
+      const [forgeTpl, setForgeTpl] = React.useState('luxun');
+      const [forgeText, setForgeText] = React.useState('');
+      const [forgeAuthor, setForgeAuthor] = React.useState('鲁迅');
+      const [forgeStamp, setForgeStamp] = React.useState('典');
+      const [forgePreview, setForgePreview] = React.useState('');
 
       const [qqSigInput, setQqSigInput] = React.useState('');
       const [qqStatusWording, setQqStatusWording] = React.useState('在小屋摸鱼中');
@@ -2935,6 +2942,16 @@ window.__ModuleLoader__.load({
         const reader = new FileReader();
         reader.onload = () => setMemeDataUrl(String(reader.result || ''));
         reader.readAsDataURL(file);
+      };
+
+      const loadGengWikiStatus = async () => {
+        setGwState(prev => ({ ...prev, loading: true }));
+        try {
+          const res = await fetch(`${API}/gengwiki/status`, { cache: 'no-store' });
+          const json = await res.json();
+          if (json.ok) setGwState({ status: json.status || null, trending: json.trending || [], loading: false });
+          else setGwState(prev => ({ ...prev, loading: false }));
+        } catch { setGwState(prev => ({ ...prev, loading: false })); }
       };
 
       const loadQzoneFeeds = async (uin = qzoneTargetUin) => {
@@ -3686,7 +3703,7 @@ window.__ModuleLoader__.load({
 
         if (curSub === 'memes') {
           if (memeGallery.items === null && !memeGallery.loading) {
-            setTimeout(() => loadMemeGallery({}), 0);
+            setTimeout(() => { loadMemeGallery({}); loadGengWikiStatus(); }, 0);
           }
           const list = memeGallery.items || [];
           const stats = memeGallery.stats || { total: list.length, embedded: 0 };
@@ -3701,6 +3718,53 @@ window.__ModuleLoader__.load({
               ),
               h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10 } },
                 '与大肥鱼二次元表情包完全独立，系统绝不概率兜底乱发；仅由大肥鱼主动收集（QQ/贴吧）与主动整活发送。上传时名称/线索可留空，会自动用 hy4flash 看图提炼梗点并建向量。'
+              ),
+              // 梗Wiki 热梗接入状态 + 可选 API Key
+              h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, marginBottom: 12 } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
+                  h('strong', { style: { fontSize: 12.5 } }, `🌐 梗Wiki 热梗库 · ${gwState.status ? `${gwState.status.guest ? '游客模式' : 'Key模式'} · 热梗 ${gwState.status.memes} / 人物 ${gwState.status.people}` : '加载中...'}`),
+                  h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    h('input', { style: { ...inputStyle, width: 200 }, type: 'password', placeholder: '可选：填入 gengwiki.com API Key', value: gwApiKey, onChange: e => setGwApiKey(e.target.value) }),
+                    h('button', {
+                      style: btnStyle(false), disabled: saving || !gwApiKey.trim(),
+                      onClick: async () => { await postApi('/settings', { gengwiki: { api_key: gwApiKey.trim() } }, '保存梗Wiki Key'); setGwApiKey(''); await postApi('/gengwiki/refresh', {}, '刷新梗Wiki'); loadGengWikiStatus(); },
+                    }, '存 Key'),
+                    h('button', { style: btnStyle(false), disabled: gwState.loading || saving, onClick: async () => { await postApi('/gengwiki/refresh', {}, '刷新梗Wiki热梗'); loadGengWikiStatus(); } }, '刷新热梗')
+                  )
+                ),
+                gwState.trending.length > 0 && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 6 } },
+                  '当前热梗：' + gwState.trending.slice(0, 8).map(t => t.title).join(' / ')
+                )
+              ),
+              // Meme 工坊现场试造
+              h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, marginBottom: 12 } },
+                h('strong', { style: { fontSize: 12.5 } }, '🛠️ Meme 工坊（现场造梗图预览）'),
+                h('div', { style: { ...gridCols('1fr 1fr 1fr'), gap: 8, marginTop: 8 } },
+                  field('模板', h('select', { style: inputStyle, value: forgeTpl, onChange: e => setForgeTpl(e.target.value) },
+                    [['luxun', '鲁迅说名言'], ['hold_sign', '举牌大字报'], ['quote_card', '暴论语录卡'], ['stamp', '红章盖戳'], ['blackboard', '黑底爆裂金句']].map(([k, l]) => h('option', { key: k, value: k }, l))
+                  )),
+                  field('文案', h('input', { style: inputStyle, placeholder: '如：我就说这波必翻车吧', value: forgeText, onChange: e => setForgeText(e.target.value) })),
+                  forgeTpl === 'stamp'
+                    ? field('红章字', h('input', { style: inputStyle, placeholder: '典 / 急了 / 已老实', value: forgeStamp, onChange: e => setForgeStamp(e.target.value) }))
+                    : field('署名/补刀（可选）', h('input', { style: inputStyle, placeholder: '鲁迅 / 某群友', value: forgeAuthor, onChange: e => setForgeAuthor(e.target.value) }))
+                ),
+                h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                  h('button', {
+                    style: btnStyle(true), disabled: saving || !forgeText.trim(),
+                    onClick: async () => {
+                      const r = await postApi('/memes/forge/generate', { template: forgeTpl, text: forgeText.trim(), author: forgeAuthor.trim(), stamp: forgeStamp.trim(), highlight: forgeAuthor.trim() }, '生成梗图预览');
+                      if (r?.data_url) setForgePreview(r.data_url);
+                    },
+                  }, '生成预览'),
+                  forgePreview && h('button', {
+                    style: btnStyle(false), disabled: saving,
+                    onClick: async () => {
+                      const r = await postApi('/memes/upload', { name: forgeText.trim().slice(0, 14), vibe: '抽象', data_url: forgePreview }, '收入独立梗图库');
+                      if (r?.ok) loadMemeGallery({});
+                    },
+                  }, '收入独立梗图库')
+                ),
+                forgePreview && h('div', { style: { marginTop: 8 } }, h('img', { src: forgePreview, alt: '造图预览', style: { maxWidth: 260, maxHeight: 180, borderRadius: 10, border: '1px solid ' + theme.border } }))
               ),
               h('div', { style: { ...gridCols('1fr 1fr 1fr'), gap: 8 } },
                 field('上传抽象梗图', h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', onChange: onPickMemeFile, style: inputStyle })),

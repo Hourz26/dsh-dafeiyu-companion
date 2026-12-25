@@ -2971,6 +2971,31 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.ok(capturedTiebaPrompt.includes('双手比耶'), '贴吧回帖应先看懂主楼配图内容')
     assert.equal(capturedReplyPayload?.body, '', '贴吧应支持纯发梗图不配字')
     assert.ok(String(capturedReplyPayload?.image_path || '').includes('/memes/'), '贴吧主动填 meme_query 时应发出独立梗图库里的梗图')
+
+    // 18. 验证梗Wiki 语义热梗召回 + Meme 工坊（Pillow 现场造梗图）
+    const { GengWikiEngine } = await import('../lib/gengwiki-engine.mjs')
+    const gw = new GengWikiEngine({
+      store,
+      fetcher: async (u) => ({
+        ok: true,
+        json: async () => String(u).includes('/people')
+          ? [{ id: 'p1', name: '峰哥', aliases: ['峰哥亡命天涯'], tags: ['抽象'], bio: 'B站抽象UP主', quotes: ['这是好事儿啊'] }]
+          : [{ slug: '灭建国', title: '灭建国', aliases: ['灭霸他爸'], tags: ['抽象'], summary: '漫威圈AI二创梗，给灭霸虚构的父亲名' }],
+      }),
+    })
+    const gwRef = await gw.refresh({ force: true })
+    assert.equal(gwRef.ok, true)
+    assert.equal(gwRef.memes, 1)
+    assert.equal(gwRef.people, 1)
+    const gwHint = await gw.buildPromptHint('今天又倒霉了，峰哥怎么评价')
+    assert.ok(gwHint.includes('峰哥') && gwHint.includes('这是好事儿啊'), '梗Wiki 应在语义/关键词命中时返回人物梗与代表语录')
+
+    const { existsSync } = await import('node:fs')
+    const { MemeForge } = await import('../lib/meme-forge.mjs')
+    const forge = new MemeForge({ store })
+    const forged = await forge.generate({ template: 'luxun', text: '我就说这波必翻车吧', author: '大肥鱼' })
+    assert.equal(forged.ok, true)
+    assert.ok(existsSync(forged.file_path), 'Meme 工坊应成功渲染生成 PNG 梗图文件')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
