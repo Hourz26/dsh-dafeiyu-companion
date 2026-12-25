@@ -272,3 +272,173 @@ test('PrivateChatPipeline 私聊卡片+文件自动注入 & 群文件 notice/mes
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('OneBotClient.resolveReplyMessage & resolveForwardMessagesDetailed 展开引用原图与合并转发内嵌图片', async () => {
+  const client = new OneBotClient({ getConfig: () => ({ enabled: false }) })
+  client.selfId = '3799652874'
+  client.ws = { readyState: 1 }
+
+  client.call = async (action, params) => {
+    if (action === 'get_msg' && String(params.message_id) === '-5870586') {
+      return {
+        status: 'ok',
+        retcode: 0,
+        data: {
+          message_id: -5870586,
+          user_id: 3799652874,
+          sender: { user_id: 3799652874, nickname: '二六型大肥鱼' },
+          message: [
+            { type: 'image', data: { url: 'https://example.com/quoted.jpg', file: 'quoted.jpg' } },
+          ],
+        },
+      }
+    }
+    if (action === 'get_forward_msg' && (params.id === 'fw-img-1' || params.message_id === 'fw-img-1')) {
+      return {
+        status: 'ok',
+        retcode: 0,
+        data: {
+          messages: [
+            {
+              sender: { user_id: 1094950020, nickname: '诗岸', card: '' },
+              message: [
+                { type: 'image', data: { url: 'https://example.com/fw1.png', file: 'fw1.png' } },
+                { type: 'text', data: { text: '宿傩已经被拿下' } },
+              ],
+            },
+            {
+              sender: { user_id: 20002, nickname: '路人甲', card: '群名片甲' },
+              message: [
+                { type: 'image', data: { url: 'https://example.com/fw2.jpg', file: 'fw2.jpg' } },
+              ],
+            },
+          ],
+        },
+      }
+    }
+    return { status: 'failed', retcode: 100, data: null }
+  }
+
+  // 1. 私聊 _handleFrame 保留 reply_to_id
+  let emittedPrivate = null
+  client.on('private_message', evt => { emittedPrivate = evt })
+  client._handleFrame(JSON.stringify({
+    post_type: 'message',
+    message_type: 'private',
+    self_id: 3799652874,
+    user_id: 3351763568,
+    message_id: -994192560,
+    sender: { nickname: '主人' },
+    message: [
+      { type: 'reply', data: { id: '-5870586' } },
+      { type: 'text', data: { text: '不是啊，这个' } },
+    ],
+  }))
+  assert.ok(emittedPrivate)
+  assert.equal(emittedPrivate.reply_to_id, '-5870586')
+  assert.equal(emittedPrivate.text, '不是啊，这个')
+
+  // 2. resolveReplyMessage 解析负 ID 引用并带上原图
+  const quoted = await client.resolveReplyMessage('-5870586')
+  assert.equal(quoted.ok, true)
+  assert.equal(quoted.is_self, true)
+  assert.match(quoted.text, /\[引用 你\(大肥鱼\) 的消息：\[图片×1\]\]/)
+  assert.equal(quoted.images.length, 1)
+  assert.equal(quoted.images[0].url, 'https://example.com/quoted.jpg')
+
+  // 3. resolveForwardMessagesDetailed 同时提取文字与合并转发里的图片
+  const fw = await client.resolveForwardMessagesDetailed(['fw-img-1'])
+  assert.match(fw.text, /【合并转发聊天记录】/)
+  assert.match(fw.text, /诗岸：宿傩已经被拿下 \[图片×1\]/)
+  assert.match(fw.text, /群名片甲：\[图片×1\]/)
+  assert.equal(fw.images.length, 2)
+  assert.equal(fw.images[0].url, 'https://example.com/fw1.png')
+  assert.equal(fw.images[1].url, 'https://example.com/fw2.jpg')
+
+  // 4. extractOneBotMessage 兼容 multimsg JSON 卡片与 CQ:reply
+  const multiParsed = extractOneBotMessage({
+    message: [{
+      type: 'json',
+      data: { data: JSON.stringify({ app: 'com.tencent.multimsg', meta: { detail: { resid: 'res-abc' } } }) },
+    }],
+  })
+  assert.deepEqual(multiParsed.forwardIds, ['res-abc'])
+  const cqParsed = extractOneBotMessage({ raw_message: '[CQ:reply,id=-5870586]不是啊' })
+  assert.equal(cqParsed.replyToId, '-5870586')
+  assert.equal(cqParsed.text, '不是啊')
+
+  // 5. PrivateChatPipeline 完整串联：私聊引用原图 + 合并转发带图 + 群聊引用机器人旧消息触发回复
+  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-pipe-rf-'))
+  try {
+    const store = new DafeiyuStore(dir)
+    store.updateSettings({
+      enabled: true,
+      onebot: {
+        owner_qq: '3351763568',
+        allowed_private_qqs: ['3351763568'],
+        group_enabled: true,
+        allowed_group_qqs: ['601649385'],
+        group_debounce_ms: 0,
+        group_mention_debounce_ms: 0,
+        group_reply_probability: 0,
+      },
+      chat: { debounce_enabled: false, segmentation_enabled: false },
+    })
+
+    const receivedPrivate = []
+    const receivedGroup = []
+    client.sendPrivateText = async () => ({ message_id: 'p-out-1' })
+    client.sendGroupText = async () => ({ message_id: 'g-out-1' })
+    const pipeline = new PrivateChatPipeline({
+      store,
+      life: {},
+      onebot: client,
+      sendToModel: async input => { receivedPrivate.push(input); return '看到了喵' },
+      sendGroupToModel: async input => { receivedGroup.push(input); return '群里也看到了喵' },
+    })
+
+    await pipeline.onPrivateMessage(emittedPrivate)
+    assert.equal(receivedPrivate.length, 1)
+    assert.match(receivedPrivate[0].text, /\[引用 你\(大肥鱼\) 的消息：\[图片×1\]\]\n不是啊，这个/)
+    assert.equal(receivedPrivate[0].images.length, 1)
+    assert.equal(receivedPrivate[0].images[0].url, 'https://example.com/quoted.jpg')
+
+    await pipeline.onPrivateMessage({
+      user_id: '3351763568',
+      self_id: '3799652874',
+      message_id: 'pm-fw-1',
+      nickname: '主人',
+      text: '',
+      images: [],
+      files: [],
+      cards: [],
+      forward_ids: ['fw-img-1'],
+    })
+    assert.equal(receivedPrivate.length, 2)
+    assert.match(receivedPrivate[1].text, /宿傩已经被拿下/)
+    assert.equal(receivedPrivate[1].images.length, 2)
+
+    // 群聊引用机器人旧消息（不在内存 groupBotMsgIds 里），靠 get_msg sender === self_id 依然识别为直接回复机器人
+    await pipeline.onGroupMessage({
+      group_id: '601649385',
+      user_id: '20002',
+      self_id: '3799652874',
+      message_id: 'gm-reply-1',
+      nickname: '群友',
+      text: '这个图好好笑',
+      images: [],
+      files: [],
+      cards: [],
+      forward_ids: [],
+      mentioned_self: false,
+      mentioned_ids: [],
+      reply_to_id: '-5870586',
+    })
+    assert.equal(receivedGroup.length, 1)
+    assert.match(receivedGroup[0].text, /\[引用 你\(大肥鱼\) 的消息：\[图片×1\]\]/)
+    assert.equal(receivedGroup[0].images.length, 1)
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
