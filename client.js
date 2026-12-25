@@ -3588,7 +3588,7 @@ window.__ModuleLoader__.load({
                 checkRow('未完话头跟进', 'followupEnabled'),
                 checkRow('空闲主动搭话', 'idleChatEnabled'),
                 checkRow('空闲自己逛贴吧学习', 'idleTiebaEnabled'),
-                checkRow('逛到好玩的分享给主人', 'idleShareToOwner')
+                checkRow('逛吧见闻并入空闲搭话备选话题', 'idleShareToOwner')
               ),
               h('div', { style: gridCols('1fr 1fr 1fr') },
                 field('每日主动上限', h('input', { style: inputStyle, type: 'number', value: form.dailyLimit, onChange: e => patchForm('dailyLimit', e.target.value) })),

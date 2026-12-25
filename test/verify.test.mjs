@@ -2729,6 +2729,38 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.equal(submittedMsgs.length, 2, '触发 content_filter 应向大肥鱼补发 1 次被拦截提示并重说')
     assert.ok(JSON.stringify(submittedMsgs[1]).includes('content_filter'), '重说提示应明确告知大肥鱼触发了审核拦截')
     assert.equal(cfReply, '卧槽刚被审核卡吞了，你直接告诉我那是谁吧')
+
+    // 12. 验证贴吧逛吧不再独立突发私聊，而是并入 idle_chat 没话题时的备选乐子，且用后标记 shared_to_owner=1
+    let capturedIdleHint = ''
+    const proactiveMerge = new ProactiveEngine({
+      store,
+      life,
+      onebot: { connected: true, sendPrivateText: async () => ({ message_id: 'pm-merge' }) },
+      sendToModel: async ({ text }) => {
+        capturedIdleHint = text
+        return '刚看Steam吧有人争魂游算不算小众，笑死'
+      },
+      now: () => new Date('2026-12-25T15:00:00+08:00').getTime(),
+    })
+    store.updateSettings({
+      enabled: true,
+      onebot: { enabled: true, owner_qq: '3351763568' },
+      proactive: { enabled: true, idle_enabled: true, idle_chat_enabled: true, idle_share_to_owner: true, idle_after_minutes: 10, daily_limit: 5, evening_quota_reserve: 0, min_interval_minutes: 0 },
+      chat: { segment_gap_ms: 0 },
+    })
+    const act = store.recordIdleActivity({
+      kind: 'tieba_browse',
+      summary: '逛「Steam吧」《魂游算不算小众》：千万销量还争啥呀',
+      detail: { bar: 'Steam', thread_id: 't1', title: '魂游算不算小众', worth_sharing: true, share_angle: '吐槽千万销量还算小众' },
+      shared_to_owner: false,
+    })
+    proactiveMerge.lastUserActiveAt = new Date('2026-12-25T14:00:00+08:00').getTime()
+    const mergeRes = await proactiveMerge.evaluateOnce({ manual: false })
+    assert.equal(mergeRes.sent, true)
+    assert.equal(mergeRes.kind, 'idle_chat')
+    assert.ok(capturedIdleHint.includes('没话题时的备选乐子') && capturedIdleHint.includes('魂游算不算小众'), 'idle_chat 应附带最近未分享的贴吧乐子作为可选备选话题')
+    const afterAct = store.listIdleActivities(5).find(a => a.id === act.id)
+    assert.equal(afterAct?.shared_to_owner, 1, '备选贴吧话题在 idle_chat 发出后应标记已消费防重复')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
