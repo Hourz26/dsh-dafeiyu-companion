@@ -400,3 +400,61 @@ test('单轨自主意识唤醒（Unified Heartbeat）：每次只做 1 件事 + 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('贴吧每日自动签到（每天仅 1 次）与读帖学习防重复刷同一帖', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-tbsign-'))
+  try {
+    let currentNow = Date.UTC(2026, 11, 25, 1, 0, 0) // 北京时间 09:00
+    const store = new DafeiyuStore(dir, { now: () => currentNow })
+    store.updateSettings({
+      enabled: true,
+      proactive: { ...store.getSettings().proactive, enabled: true, unified_heartbeat_enabled: true, heartbeat_interval_minutes: 90 },
+      tieba: {
+        ...store.getSettings().tieba,
+        enabled: true,
+        bars: ['大肥鱼'],
+        learning_bars: ['大肥鱼'],
+        permissions: { ...store.getSettings().tieba.permissions, sign: true },
+      },
+    })
+
+    let signCalls = 0
+    const fakeTieba = {
+      signBars: async () => { signCalls++; return { ok: true, results: [{ bar: '大肥鱼', ok: true }] } },
+      listBar: async () => ({ threads: [{ thread_id: 'tid_dup_1', title: '贴吧23周年晒吧龄', reply_count: 50 }] }),
+      readThread: async () => ({ bar: '大肥鱼', title: '贴吧23周年晒吧龄', url: 'https://tieba.baidu.com/p/tid_dup_1', posts: [{ floor: 1, author: '楼主', text: '来晒吧龄' }] }),
+      canLearnBar: () => true,
+      canReplyBar: () => ({ ok: false }),
+    }
+    const proactive = new ProactiveEngine({
+      store,
+      life: { tickLifeState: () => ({ sleep_stage: 'awake', activity: '空闲', energy: 80, mood: '开心' }), getUpcomingDates: () => [], isInWakeupGrace: () => false },
+      tieba: fakeTieba,
+      onebot: {},
+      sendToModel: async () => '',
+      llmCall: async () => JSON.stringify({ action: 'rest', reason: '休息' }),
+      now: () => currentNow,
+    })
+
+    // 1. 当天连续两次 tick：自动签到只触发 1 次
+    await proactive.tick()
+    await proactive.tick()
+    assert.equal(signCalls, 1)
+    assert.equal(store.getKv('tieba_auto_sign_date'), '2026-12-25')
+
+    // 2. 跨天后再 tick：次日自动签到再次触发
+    currentNow += 24 * 3600000
+    await proactive.tick()
+    assert.equal(signCalls, 2)
+    assert.equal(store.getKv('tieba_auto_sign_date'), '2026-12-26')
+
+    // 3. 读帖学习防重复刷同一 tid_dup_1
+    store.recordIdleActivity({ kind: 'tieba_browse', summary: '已读', detail: { bar: '大肥鱼', thread_id: 'tid_dup_1' }, shared_to_owner: false })
+    const bRes = await proactive.runIdleTiebaBrowse({ manual: false, bar: '大肥鱼' })
+    assert.equal(bRes.skipped, true)
+
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
