@@ -51,7 +51,7 @@ export async function apply(ctx, config = {}) {
   const stickerEngine = new StickerEngine({ store, logger })
   const memeEngine = new MemeEngine({ store, stickerEngine, logger })
   const gengWiki = new GengWikiEngine({ store, stickerEngine, logger })
-  gengWiki.refresh().catch(() => {})
+  gengWiki.startPeriodicSync()
   const memeForge = new MemeForge({ store, logger })
   const lifeSemantic = new LifeSemanticEngine({ store, stickerEngine, logger })
   store.onDiaryAdded = row => lifeSemantic.indexDiary(row).catch(() => {})
@@ -357,6 +357,7 @@ export async function apply(ctx, config = {}) {
     if (closed) return
     closed = true
     clearInterval(lifeTimer)
+    gengWiki.stopPeriodicSync()
     proactive.stop()
     pipeline.dispose()
     onebot.stop()

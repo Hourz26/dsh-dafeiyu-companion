@@ -2985,8 +2985,11 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     })
     const gwRef = await gw.refresh({ force: true })
     assert.equal(gwRef.ok, true)
-    assert.equal(gwRef.memes, 1)
-    assert.equal(gwRef.people, 1)
+    assert.equal(gwRef.added, 2, '首次增量同步应新增 2 条持久化到本地库')
+    const gwRef2 = await gw.syncIncremental({ force: true })
+    assert.equal(gwRef2.added, 0, '二次同步相同内容应跳过新增')
+    assert.equal(gwRef2.unchanged, 2, '二次同步相同内容应全部命中 unchanged 增量跳过')
+    assert.equal(store.getGengWikiStats().total, 2, 'SQLite 本地梗Wiki库应持久保留 2 条词条')
     const gwHint = await gw.buildPromptHint('今天又倒霉了，峰哥怎么评价')
     assert.ok(gwHint.includes('峰哥') && gwHint.includes('这是好事儿啊'), '梗Wiki 应在语义/关键词命中时返回人物梗与代表语录')
 

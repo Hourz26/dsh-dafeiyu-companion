@@ -3722,7 +3722,7 @@ window.__ModuleLoader__.load({
               // 梗Wiki 热梗接入状态 + 可选 API Key
               h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, marginBottom: 12 } },
                 h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
-                  h('strong', { style: { fontSize: 12.5 } }, `🌐 梗Wiki 热梗库 · ${gwState.status ? `${gwState.status.guest ? '游客模式' : 'Key模式'} · 热梗 ${gwState.status.memes} / 人物 ${gwState.status.people}` : '加载中...'}`),
+                  h('strong', { style: { fontSize: 12.5 } }, `🌐 梗Wiki 本地热梗库 · ${gwState.status ? `${gwState.status.guest ? '游客模式' : 'Key模式'} · 热梗 ${gwState.status.memes} / 人物 ${gwState.status.people}（已向量 ${gwState.status.vectors || 0}）` : '加载中...'}`),
                   h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
                     h('input', { style: { ...inputStyle, width: 200 }, type: 'password', placeholder: '可选：填入 gengwiki.com API Key', value: gwApiKey, onChange: e => setGwApiKey(e.target.value) }),
                     h('button', {
