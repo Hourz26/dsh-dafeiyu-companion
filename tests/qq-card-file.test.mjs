@@ -442,3 +442,53 @@ test('OneBotClient.resolveReplyMessage & resolveForwardMessagesDetailed 展开�
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格隔离防止表情包错位', async () => {
+  const { DshCompanionBridge } = await import('../lib/dsh-bridge.mjs')
+  const bridge = new DshCompanionBridge({ store: { getSettings: () => ({}) }, now: () => 100000 })
+
+  // 第 1 轮发出表情 A
+  bridge.noteAutoMediaSent({
+    targetType: 'private',
+    targetId: '3351763568',
+    kind: 'sticker',
+    name: '蓝毛小女仆',
+    pack: '蓝色大肥鱼表情包',
+    emotion: '委屈',
+    file_path: '/tmp/maid.png',
+    turnStartedAt: 90000,
+    at: 91000,
+  })
+  const h1 = bridge._buildAutoMediaHint('private:3351763568')
+  assert.match(h1, /蓝毛小女仆/)
+  assert.match(h1, /路径:\/tmp\/maid\.png/)
+  assert.match(h1, /read_image/)
+
+  // 第 2 轮（即使 10 秒内且未调用 clear_before）发出表情 B，必须替换而非混入表情 A
+  bridge.noteAutoMediaSent({
+    targetType: 'private',
+    targetId: '3351763568',
+    kind: 'voice',
+    text: '记住了',
+    durationSec: 1.5,
+    alsoSentText: true,
+    turnStartedAt: 95000,
+    at: 96000,
+  })
+  bridge.noteAutoMediaSent({
+    targetType: 'private',
+    targetId: '3351763568',
+    kind: 'sticker',
+    name: 'sticker_issue_13_001',
+    pack: 'DeepSeek 二创表情包',
+    emotion: '吐槽',
+    file_path: '/tmp/0170_sticker_issue_13_001.png',
+    turnStartedAt: 95000,
+    at: 97000,
+  })
+  const h2 = bridge._buildAutoMediaHint('private:3351763568')
+  assert.doesNotMatch(h2, /蓝毛小女仆/)
+  assert.match(h2, /语音消息「记住了」/)
+  assert.match(h2, /sticker_issue_13_001/)
+  assert.match(h2, /路径:\/tmp\/0170_sticker_issue_13_001\.png/)
+})
