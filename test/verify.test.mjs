@@ -1512,28 +1512,27 @@ test('Local TTS engine, dafeiyu_voice tool & auto-voice probability pipeline', a
     assert.equal(skipped.sent, false)
     assert.equal(skipped.reason, 'manual_already_sent')
 
-    const splitSkipped1 = await pipe.maybeSendAutoVoice({
+    // 纯 emoji/标点分段仍跳过语音，避免空读
+    const emojiOnlySkipped = await pipe.maybeSendAutoVoice({
       targetType: 'private',
       targetId: '99999',
-      replyText: '第一句\n第二句',
-      rawReplyText: '第一句‹split›第二句',
+      replyText: '？？？\n😡😡😡',
+      rawReplyText: '？？？‹split›😡😡😡',
       turnStartedAt: tStart,
     })
-    assert.equal(splitSkipped1.sent, false)
-    assert.equal(splitSkipped1.reason, 'split_marker_skip')
+    assert.equal(emojiOnlySkipped.sent, false)
+    assert.equal(emojiOnlySkipped.reason, 'length_skip')
 
-    const splitSkipped2 = await pipe.maybeSendAutoVoice({
+    // 正常多气泡 ‹split› 回复允许参与语音概率兜底，自然拼接为一条带停顿语音
+    const splitVoiceRes = await pipe.maybeSendAutoVoice({
       targetType: 'private',
       targetId: '99999',
-      replyText: '第一句\n第二句',
-      rawReplyText: '第一句<split>第二句',
+      replyText: '第一句\n第二句\n😡😡😡',
+      rawReplyText: '第一句‹split›第二句‹split›😡😡😡',
       turnStartedAt: tStart,
     })
-    assert.equal(splitSkipped2.sent, false)
-    assert.equal(splitSkipped2.reason, 'split_marker_skip')
-
-    const autoRes = await pipe.maybeSendAutoVoice({ targetType: 'private', targetId: '99999', replyText: '晚安好梦呀', rawReplyText: '晚安好梦呀', turnStartedAt: tStart })
-    assert.equal(autoRes.sent, true)
+    assert.equal(splitVoiceRes.sent, true)
+    assert.equal(splitVoiceRes.cleanText, '第一句，第二句')
     assert.equal(fakeOnebot.records.length, 1)
     assert.ok(synthCalls >= 3)
 
