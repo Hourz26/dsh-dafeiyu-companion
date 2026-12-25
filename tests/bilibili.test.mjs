@@ -257,12 +257,14 @@ test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入
     }
 
     store.updateSettings({
+      onebot: { ...store.getSettings().onebot, owner_qq: '3351763568' },
       bilibili: {
         ...store.getSettings().bilibili,
         enabled: true,
         min_write_interval_sec: 60,
+        owner_uid: '12345',
         dm_scope: 'allowlist',
-        dm_allowed_uids: ['12345'],
+        dm_allowed_uids: [],
         permissions: { ...store.getSettings().bilibili.permissions, direct_message: true },
       },
     })
@@ -270,7 +272,7 @@ test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入
     const bili = new BilibiliEngine({ store, fetcher: fakeFetcher, now: () => nowMs })
     await bili.saveCookie('SESSDATA=sess_ok; bili_jct=0123456789abcdef0123456789abcdef; DedeUserID=88888')
 
-    // 1. 拉取私信收件箱：三天前老消息不入未读，三条新消息全部入未读
+    // 1. 拉取私信收件箱：owner_uid 自动纳入轮询；三天前老消息不入未读，三条新消息全部入未读
     const inbox = await bili.checkDmInbox()
     assert.equal(inbox.ok, true)
     assert.equal(inbox.fresh_count, 3)
@@ -280,12 +282,18 @@ test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入
     assert.equal(unhandled[1].content, '你在b站用split试试')
     assert.equal(unhandled[2].content, '[图片]')
 
-    // 2. 自动回复：注入完整历史上下文 + 合并三条未读 + ‹split› 分气泡发送 + 整批标记已读
+    // 2. 自动回复：认出主人 + 映射到 QQ owner_qq 记忆 + 注入完整历史上下文 + 合并三条未读 + ‹split› 分气泡发送 + 整批标记已读
     let capturedPrompt = ''
+    let memBeforeArgs = null
+    let memAfterArgs = null
     const proactive = new ProactiveEngine({
       store,
       life: { tickLifeState: () => ({ sleep_stage: 'awake' }) },
       bilibili: bili,
+      memoryAdapter: {
+        beforeReply: async (a) => { memBeforeArgs = a; return { promptBlock: '【主人记忆】最爱吃烤冷面' } },
+        afterReply: (a) => { memAfterArgs = a },
+      },
       onebot: {},
       sendToModel: async () => '',
       llmCall: async (p) => {
@@ -301,7 +309,12 @@ test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入
 
     const res = await proactive.replyUnhandledBilibiliInboxOnce()
     assert.equal(res.ok, true)
+    assert.equal(res.is_owner, true)
     assert.equal(res.handled_count, 3)
+    assert.equal(memBeforeArgs?.userId, '3351763568')
+    assert.equal(memAfterArgs?.userId, '3351763568')
+    assert.match(capturedPrompt, /和你的主人（B站 UID:12345）聊天/)
+    assert.match(capturedPrompt, /最爱吃烤冷面/)
     assert.match(capturedPrompt, /分享个视频给你：影视飓风美食/)
     assert.match(capturedPrompt, /看到了看到了/)
     assert.match(capturedPrompt, /你在b站用split试试/)

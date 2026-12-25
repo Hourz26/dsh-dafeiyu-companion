@@ -2753,6 +2753,7 @@ window.__ModuleLoader__.load({
             biliPermInbox: s.bilibili?.permissions?.inbox_monitor === true,
             biliPermDm: s.bilibili?.permissions?.direct_message === true,
             biliPermDmMonitor: s.bilibili?.permissions?.dm_monitor === true,
+            biliOwnerUid: String(s.bilibili?.owner_uid || ''),
             biliDmScope: s.bilibili?.dm_scope || 'allowlist',
             biliDmAllowedUids: (s.bilibili?.dm_allowed_uids || []).join(', '),
             biliWriteDaily: s.bilibili?.limits?.write_daily ?? 10,
@@ -2974,6 +2975,7 @@ window.__ModuleLoader__.load({
           scroll_interval_minutes: Math.max(15, Number(form.biliScrollInterval) || 90),
           digest_enabled: form.biliDigestEnabled,
           auto_learn: form.biliAutoLearn,
+          owner_uid: String(form.biliOwnerUid || '').trim().replace(/\D+/g, ''),
           dm_scope: form.biliDmScope || 'allowlist',
           dm_allowed_uids: String(form.biliDmAllowedUids || '').split(/[,，\s]+/).map(x => x.trim()).filter(x => /^\d+$/.test(x)),
           permissions: {
@@ -4654,6 +4656,11 @@ window.__ModuleLoader__.load({
             checkRow('允许发布 B站动态', 'biliPermDynamic'),
             checkRow('允许发送 / 回复 B站私信（DM）', 'biliPermDm'),
             checkRow('允许轮询 B站私信收件箱', 'biliPermDmMonitor'),
+            field('主人 B站 UID（认出主人并打通 QQ 统一记忆，自动放行私信）', h('input', {
+              style: inputStyle, value: form.biliOwnerUid,
+              onChange: e => patchForm('biliOwnerUid', e.target.value),
+              placeholder: '填写主人的 B站数字 UID，例如：1140052510',
+            })),
             h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginTop: 6 } },
               field('私信收发范围', h('select', {
                 style: inputStyle, value: form.biliDmScope, onChange: e => patchForm('biliDmScope', e.target.value),
