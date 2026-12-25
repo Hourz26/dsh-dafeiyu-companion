@@ -235,6 +235,24 @@ test('Tieba browsing feeds Learning Engine v2 review queue directly and retires 
     assert.equal(st.status, 'pending');
     assert.equal(adapter.engine.store.listAffection({}).length, 0, '贴吧学习绝不污染 QQ 社交好感度');
 
+    // 验证贴吧高赞思维套路（few_shot）全局生效，且召回时同时呈现情境、思维套路与神回复示范
+    const fsItem = adapter.ingestTiebaLearning({
+      bar: '孙笑川',
+      kind: 'few_shot',
+      label: '顺字面反讽拆台',
+      situation: '有人提离谱自拍或规范要求',
+      meaning: '不正面配合，顺着字面条件硬凑一个极度反差的抽象梗',
+      exampleUser: '请参考证件照要求发一张正面比耶照片',
+      sourceQuote: '直接甩一张孙笑川西装蹲比耶',
+      globalStyle: true,
+      confidence: 0.92,
+    });
+    assert.equal(fsItem.scope_id, 'global', '贴吧学到的思维套路应全局共享给大肥鱼吧和 QQ');
+    adapter.engine.store.updateStyleStatus(fsItem.id, 'approved');
+    const inj = adapter.beforeReply({ scopeId: 'tieba:大肥鱼', query: '发一张正面比耶照片', recordUse: false });
+    assert.ok(inj.promptBlock.includes('顺着字面条件硬凑'), '跨吧召回的 few_shot 应包含拆解后的思维套路');
+    assert.ok(inj.promptBlock.includes('孙笑川西装蹲比耶'), '跨吧召回的 few_shot 应包含高赞神回复范例');
+
     // 2. 验证 ProactiveEngine.runIdleTiebaBrowse 写入 v2 且不再写旧表 learning_cards
     store.updateSettings({
       tieba: { enabled: true, bars: ['图拉丁'], learning_bars: ['图拉丁'] },
