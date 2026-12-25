@@ -2693,6 +2693,42 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.equal(memSearchRes.ok, true)
     assert.equal(memSearchRes.v5_count, 1)
     assert.ok(memSearchRes.items.some(it => it.content.includes('烤红薯') && it.source === 'v5_vector'))
+
+    // 11. 验证触发 content_filter 时会明确告知大肥鱼被拦截并单次重说
+    const eventHandlers = new Map()
+    const submittedMsgs = []
+    const bridgeFilter = new DshCompanionBridge({
+      ctx: {
+        systemPrompt: { section() {}, context() {} },
+        tools: { register() {} },
+        on(ev, fn) { eventHandlers.set(ev, fn) },
+      },
+      store,
+      life,
+    })
+    bridgeFilter.install()
+    bridgeFilter.ensurePrivateSession = async () => ({
+      sessionId: 'dafeiyu-qq-private-3351763568',
+      agent: {
+        followup(msg) {
+          submittedMsgs.push(msg)
+          const emit = eventHandlers.get('session/event')
+          const fakeSess = { id: 'dafeiyu-qq-private-3351763568' }
+          if (submittedMsgs.length === 1) {
+            setImmediate(() => emit(fakeSess, { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Provider finish_reason: content_filter' } } } }))
+          } else {
+            setImmediate(() => {
+              emit(fakeSess, { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '卧槽刚被审核卡吞了，你直接告诉我那是谁吧' }] } } })
+              emit(fakeSess, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+            })
+          }
+        },
+      },
+    })
+    const cfReply = await bridgeFilter.runPrivateTurn({ userId: '3351763568', text: '我记得之前提过啊' })
+    assert.equal(submittedMsgs.length, 2, '触发 content_filter 应向大肥鱼补发 1 次被拦截提示并重说')
+    assert.ok(JSON.stringify(submittedMsgs[1]).includes('content_filter'), '重说提示应明确告知大肥鱼触发了审核拦截')
+    assert.equal(cfReply, '卧槽刚被审核卡吞了，你直接告诉我那是谁吧')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
