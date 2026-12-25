@@ -411,6 +411,7 @@ window.__ModuleLoader__.load({
         subtabs: [
           { id: 'policy', label: '配图策略', keywords: '表情包 概率 向量 bge-m3 贴吧配图 主动贴 兜底' },
           { id: 'gallery', label: '语义画廊', keywords: '搜图 画廊 收藏表情 同步 分页' },
+          { id: 'memes', label: '抽象梗图库', keywords: '梗图 抽象 阴阳怪气 反转 上传 向量 主动发送' },
           { id: 'upload', label: '上传新图', keywords: '上传 添加 图片 表情' },
         ],
       },
@@ -2470,6 +2471,13 @@ window.__ModuleLoader__.load({
       const [stickerPackFilter, setStickerPackFilter] = React.useState('');
       const [stickerSemanticMode, setStickerSemanticMode] = React.useState(true);
       const [stickerGallery, setStickerGallery] = React.useState({ items: null, total: 0, page: 1, mode: 'browse', loading: false });
+      const [memeGallery, setMemeGallery] = React.useState({ items: null, stats: null, loading: false });
+      const [memeFilter, setMemeFilter] = React.useState('');
+      const [memeVibeFilter, setMemeVibeFilter] = React.useState('all');
+      const [memeName, setMemeName] = React.useState('');
+      const [memeVibe, setMemeVibe] = React.useState('抽象');
+      const [memeHint, setMemeHint] = React.useState('');
+      const [memeDataUrl, setMemeDataUrl] = React.useState('');
 
       const [qqSigInput, setQqSigInput] = React.useState('');
       const [qqStatusWording, setQqStatusWording] = React.useState('在小屋摸鱼中');
@@ -2900,6 +2908,25 @@ window.__ModuleLoader__.load({
           if (json.ok) setStickerGallery({ items: json.items || [], total: json.total || 0, page: json.page || 1, mode: json.mode || 'browse', loading: false });
           else setStickerGallery(prev => ({ ...prev, loading: false }));
         } catch { setStickerGallery(prev => ({ ...prev, loading: false })); }
+      };
+
+      const loadMemeGallery = async ({ vibe = memeVibeFilter, q = memeFilter } = {}) => {
+        setMemeGallery(prev => ({ ...prev, loading: true }));
+        try {
+          const qs = new URLSearchParams({ vibe: vibe || 'all', query: q || '', limit: '80' });
+          const res = await fetch(`${API}/memes/list?${qs.toString()}`, { cache: 'no-store' });
+          const json = await res.json();
+          if (json.ok) setMemeGallery({ items: json.items || [], stats: json.stats || null, loading: false });
+          else setMemeGallery(prev => ({ ...prev, loading: false }));
+        } catch { setMemeGallery(prev => ({ ...prev, loading: false })); }
+      };
+
+      const onPickMemeFile = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => setMemeDataUrl(String(reader.result || ''));
+        reader.readAsDataURL(file);
       };
 
       const loadQzoneFeeds = async (uin = qzoneTargetUin) => {
@@ -3648,6 +3675,79 @@ window.__ModuleLoader__.load({
         const totalAll = data?.sticker_total ?? (data?.stickers || []).length;
         const embeddedAll = packs.reduce((sum, p) => sum + Number(p.embedded || 0), 0);
         const embedPct = totalAll > 0 ? Math.round((embeddedAll / totalAll) * 100) : 0;
+
+        if (curSub === 'memes') {
+          if (memeGallery.items === null && !memeGallery.loading) {
+            setTimeout(() => loadMemeGallery({}), 0);
+          }
+          const list = memeGallery.items || [];
+          const stats = memeGallery.stats || { total: list.length, embedded: 0 };
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, `独立抽象梗图库 · ${stats.total || 0} 张（已向量化 ${stats.embedded || 0} 张）`),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  h('button', { style: btnStyle(false), disabled: memeGallery.loading, onClick: () => loadMemeGallery({}) }, '刷新'),
+                  h('button', { style: btnStyle(false), disabled: saving, onClick: async () => { await postApi('/memes/rebuild-vectors', { force: false }, '补全梗图向量'); loadMemeGallery({}); } }, '⚡ 补全向量')
+                )
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10 } },
+                '与大肥鱼二次元表情包完全独立，系统绝不概率兜底乱发；仅由大肥鱼主动收集（QQ/贴吧）与主动整活发送。上传时名称/线索可留空，会自动用 hy4flash 看图提炼梗点并建向量。'
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr 1fr'), gap: 8 } },
+                field('上传抽象梗图', h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', onChange: onPickMemeFile, style: inputStyle })),
+                field('主风格', h('select', { style: inputStyle, value: memeVibe, onChange: e => setMemeVibe(e.target.value) },
+                  ['抽象', '阴阳怪气', '嘲讽', '反转', '无语', '攻击', '乐子'].map(v => h('option', { key: v, value: v }, v))
+                )),
+                field('梗图名（可选，留空自动识别）', h('input', { style: inputStyle, placeholder: '如：孙笑川西装蹲比耶', value: memeName, onChange: e => setMemeName(e.target.value) }))
+              ),
+              field('梗点线索（可选，帮视觉模型更准识别人物/梗）', h('input', { style: inputStyle, placeholder: '如：孙笑川比耶，用来反讽证件照/自拍要求', value: memeHint, onChange: e => setMemeHint(e.target.value) })),
+              memeDataUrl && h('div', { style: { marginBottom: 8 } }, h('img', { src: memeDataUrl, alt: '预览', style: { maxWidth: 120, maxHeight: 120, borderRadius: 10, border: '1px solid ' + theme.border } })),
+              h('button', {
+                style: btnStyle(true), disabled: saving || !memeDataUrl,
+                onClick: async () => {
+                  const res = await postApi('/memes/upload', { name: memeName.trim(), vibe: memeVibe, hint: memeHint.trim(), data_url: memeDataUrl }, '上传抽象梗图');
+                  if (res?.ok) { setMemeName(''); setMemeHint(''); setMemeDataUrl(''); loadMemeGallery({}); }
+                },
+              }, '上传并自动看图建向量')
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+                h('strong', null, `梗图画廊 · ${list.length} 张`),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', width: isMobile ? '100%' : 'auto' } },
+                  h('select', {
+                    style: { ...inputStyle, width: isMobile ? '100%' : 130 }, value: memeVibeFilter,
+                    onChange: e => { setMemeVibeFilter(e.target.value); loadMemeGallery({ vibe: e.target.value, q: memeFilter }); },
+                  }, h('option', { value: 'all' }, '全部风格'), ['抽象', '阴阳怪气', '嘲讽', '反转', '无语', '攻击', '乐子'].map(v => h('option', { key: v, value: v }, v))),
+                  h('input', {
+                    style: { ...inputStyle, width: isMobile ? '100%' : 200 }, placeholder: '搜索梗名/图上字/场景...',
+                    value: memeFilter, onChange: e => setMemeFilter(e.target.value),
+                    onKeyDown: e => { if (e.key === 'Enter') loadMemeGallery({ vibe: memeVibeFilter, q: e.target.value }); },
+                  }),
+                  h('button', { style: btnStyle(true), disabled: memeGallery.loading, onClick: () => loadMemeGallery({ vibe: memeVibeFilter, q: memeFilter }) }, '🔍 搜索')
+                )
+              ),
+              !list.length && h('div', { style: { fontSize: 12.5, color: theme.sub, padding: '14px 0' } }, '独立梗图库还是空的～可以在上方上传几张神图，或在 QQ/贴吧让大肥鱼自己慢慢收进来。'),
+              h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(168px, 1fr))', gap: 10 } },
+                ...list.map(m => h('div', { key: m.id, style: { background: theme.bg, border: '1px solid ' + theme.border, borderRadius: 12, padding: 8, display: 'flex', flexDirection: 'column', gap: 5 } },
+                  h('div', { style: { height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 8, background: theme.panel } },
+                    h('img', { src: `${API}/memes/preview?id=${encodeURIComponent(m.id)}`, alt: m.name, loading: 'lazy', style: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' } })
+                  ),
+                  h('div', { style: { fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: m.caption || m.name }, m.name),
+                  (m.caption || m.use_when) && h('div', { style: { fontSize: 11, color: theme.sub, lineHeight: 1.35, maxHeight: 44, overflow: 'hidden' }, title: `${m.caption || ''}\n用法：${m.use_when || ''}` }, m.use_when || m.caption),
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10.5, color: theme.sub } },
+                    badge(m.vibe || '抽象'),
+                    h('span', null, `${m.has_embedding ? '✓向量' : '未向量'} · 用${m.use_count || 0}次`)
+                  ),
+                  h('button', {
+                    style: { ...btnStyle(false, true), padding: '3px 8px', minHeight: 26, fontSize: 11 }, disabled: saving,
+                    onClick: async () => { await postApi('/memes/delete', { id: m.id }, '删除梗图 ' + m.name); loadMemeGallery({}); },
+                  }, '删除')
+                ))
+              )
+            )
+          );
+        }
 
         if (curSub === 'upload') {
           return h('div', { style: cardStyle },
