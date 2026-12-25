@@ -1032,6 +1032,508 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function TavernPersonaPanel(props) {
+      const { theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols, setMsg, onSaved } = props;
+      const [subTab, setSubTab] = React.useState('blocks'); // blocks | lorebook | preview | card
+      const [tavern, setTavern] = React.useState(null);
+      const [summaries, setSummaries] = React.useState({});
+      const [loading, setLoading] = React.useState(false);
+      const [saving, setSaving] = React.useState(false);
+      const [expandedIds, setExpandedIds] = React.useState({});
+      const [previewScene, setPreviewScene] = React.useState('private');
+      const [previewQuery, setPreviewQuery] = React.useState('大肥鱼，今天吃啥呀');
+      const [previewRes, setPreviewRes] = React.useState(null);
+      const [importText, setImportText] = React.useState('');
+      const [exportText, setExportText] = React.useState('');
+
+      const SCENE_META = [
+        { id: 'all', label: '全渠道' },
+        { id: 'private', label: 'QQ私聊' },
+        { id: 'group', label: 'QQ群聊' },
+        { id: 'tieba', label: '贴吧' },
+        { id: 'bilibili', label: 'B站' },
+      ];
+
+      const loadState = async () => {
+        setLoading(true);
+        try {
+          const r = await fetch(`${API}/tavern/state`);
+          const j = await r.json();
+          if (j.ok && j.tavern) {
+            setTavern(j.tavern);
+            setSummaries(j.summaries || {});
+          }
+        } catch (err) {
+          setMsg?.(`加载酒馆人格失败：${err.message || err}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      React.useEffect(() => { loadState(); }, []);
+
+      const activePreset = tavern
+        ? (tavern.presets.find(p => p.id === tavern.active_preset_id) || tavern.presets[0])
+        : null;
+
+      const updatePreset = (updater) => {
+        setTavern(prev => {
+          if (!prev) return prev;
+          const nextPresets = prev.presets.map(p => (p.id === prev.active_preset_id ? updater(p) : p));
+          return { ...prev, presets: nextPresets };
+        });
+      };
+
+      const toggleSceneIn = (scenes, sid) => {
+        const cur = Array.isArray(scenes) ? scenes : ['all'];
+        if (sid === 'all') return ['all'];
+        const withoutAll = cur.filter(x => x !== 'all');
+        const next = withoutAll.includes(sid) ? withoutAll.filter(x => x !== sid) : [...withoutAll, sid];
+        return next.length ? next : ['all'];
+      };
+
+      const saveTavern = async () => {
+        if (!tavern) return;
+        setSaving(true);
+        try {
+          const r = await fetch(`${API}/tavern/save`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tavern, save_backup: true }),
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || '保存失败');
+          setTavern(j.tavern);
+          setMsg?.('已保存酒馆模块化人格预设（已自动备份快照）');
+          await loadState();
+          onSaved?.();
+        } catch (err) {
+          setMsg?.(`保存失败：${err.message || err}`);
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const runPreview = async (sc = previewScene, q = previewQuery) => {
+        if (!tavern) return;
+        setSaving(true);
+        try {
+          const r = await fetch(`${API}/tavern/preview`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scene: sc, query: q, tavern }),
+          });
+          const j = await r.json();
+          if (j.ok) setPreviewRes(j.compiled);
+        } catch (err) {
+          setMsg?.(`预览失败：${err.message || err}`);
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const handleExportCard = async () => {
+        try {
+          const r = await fetch(`${API}/tavern/export-card`);
+          const j = await r.json();
+          if (j.ok && j.card) {
+            const txt = JSON.stringify(j.card, null, 2);
+            setExportText(txt);
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(txt).catch(() => {});
+              setMsg?.('已生成 SillyTavern V2 角色卡 JSON 并复制到剪贴板');
+            }
+          }
+        } catch (err) {
+          setMsg?.(`导出失败：${err.message || err}`);
+        }
+      };
+
+      const handleImportCard = async () => {
+        if (!importText.trim()) return;
+        setSaving(true);
+        try {
+          const parsed = JSON.parse(importText);
+          const r = await fetch(`${API}/tavern/import-card`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ card: parsed, activate: true }),
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || '导入失败');
+          setTavern(j.tavern);
+          setImportText('');
+          setSubTab('blocks');
+          setMsg?.(`导入成功：预设「${j.imported_preset?.name || ''}」+ ${j.imported_lore_count || 0} 条世界书`);
+          onSaved?.();
+        } catch (err) {
+          setMsg?.(`导入失败：${err.message || err}`);
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const moveBlock = (idx, delta) => {
+        updatePreset(p => {
+          const arr = [...(p.blocks || [])];
+          const to = idx + delta;
+          if (to < 0 || to >= arr.length) return p;
+          const [item] = arr.splice(idx, 1);
+          arr.splice(to, 0, item);
+          return { ...p, blocks: arr };
+        });
+      };
+
+      const addBlock = () => {
+        const nid = `blk_${Math.random().toString(36).slice(2, 10)}`;
+        updatePreset(p => ({
+          ...p,
+          blocks: [...(p.blocks || []), {
+            id: nid,
+            title: '新提示词积木',
+            enabled: true,
+            position: 'system',
+            scenes: ['all'],
+            content: '',
+          }],
+        }));
+        setExpandedIds(prev => ({ ...prev, [nid]: true }));
+      };
+
+      const addLore = () => {
+        const nid = `lore_${Math.random().toString(36).slice(2, 10)}`;
+        setTavern(prev => ({
+          ...prev,
+          lorebook: [{
+            id: nid,
+            title: '新世界书条目',
+            enabled: true,
+            constant: false,
+            keys: ['关键词1', '关键词2'],
+            scenes: ['all'],
+            priority: 60,
+            position: 'post_history',
+            content: '',
+          }, ...(prev.lorebook || [])],
+        }));
+      };
+
+      const clonePreset = () => {
+        if (!activePreset) return;
+        const nid = `preset_${Math.random().toString(36).slice(2, 10)}`;
+        const copy = JSON.parse(JSON.stringify(activePreset));
+        copy.id = nid;
+        copy.name = `${activePreset.name} (副本)`;
+        setTavern(prev => ({ ...prev, active_preset_id: nid, presets: [...prev.presets, copy] }));
+      };
+
+      const deletePreset = () => {
+        if (!tavern || tavern.presets.length <= 1) return;
+        const nextList = tavern.presets.filter(p => p.id !== tavern.active_preset_id);
+        setTavern(prev => ({ ...prev, active_preset_id: nextList[0].id, presets: nextList }));
+      };
+
+      if (loading || !tavern || !activePreset) {
+        return h('div', { style: cardStyle }, '正在加载酒馆式人格工作台...');
+      }
+
+      const sceneChips = (scenes, onToggle) => h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+        SCENE_META.map(sc => {
+          const active = (scenes || ['all']).includes(sc.id);
+          return h('button', {
+            key: sc.id,
+            type: 'button',
+            onClick: () => onToggle(sc.id),
+            style: {
+              padding: '2px 8px', borderRadius: 999, fontSize: 11, cursor: 'pointer',
+              border: '1px solid ' + (active ? theme.accent : theme.border),
+              background: active ? theme.soft : 'transparent',
+              color: active ? theme.accent : theme.sub,
+              fontWeight: active ? 600 : 400,
+            },
+          }, sc.label);
+        })
+      );
+
+      return h('div', null,
+        // 顶部酒馆预设总控卡
+        h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('strong', null, '🍺 酒馆式模块化人格工作台'),
+              badge(tavern.enabled ? '酒馆引擎已启用' : '纯文本兼容模式', tavern.enabled ? theme.ok : theme.warn),
+              summaries.private && badge(`私聊 ${summaries.private.chars}字`, theme.accent),
+              summaries.tieba && badge(`贴吧 ${summaries.tieba.chars}字`, theme.sub)
+            ),
+            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' } },
+              h('input', {
+                type: 'checkbox',
+                checked: tavern.enabled !== false,
+                onChange: e => setTavern(prev => ({ ...prev, enabled: e.target.checked })),
+              }),
+              '启用模块化积木 + 世界书'
+            )
+          ),
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 } },
+            h('select', {
+              style: { ...inputStyle, maxWidth: 260 },
+              value: tavern.active_preset_id,
+              onChange: e => setTavern(prev => ({ ...prev, active_preset_id: e.target.value })),
+            }, tavern.presets.map(p => h('option', { key: p.id, value: p.id }, p.name))),
+            h('input', {
+              style: { ...inputStyle, maxWidth: 220 },
+              value: activePreset.name,
+              placeholder: '预设名称',
+              onChange: e => updatePreset(p => ({ ...p, name: e.target.value })),
+            }),
+            h('button', { style: btnStyle(false), onClick: clonePreset }, '复制预设'),
+            tavern.presets.length > 1 && h('button', { style: btnStyle(false, true), onClick: deletePreset }, '删除预设'),
+            h('button', { style: btnStyle(true), disabled: saving, onClick: saveTavern }, '💾 保存酒馆预设')
+          ),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
+            [
+              { id: 'blocks', label: `🧱 提示词积木 (${(activePreset.blocks || []).length})` },
+              { id: 'lorebook', label: `📖 世界书 (${(tavern.lorebook || []).length})` },
+              { id: 'preview', label: '🔍 实时编译预览' },
+              { id: 'card', label: '🃏 角色卡导入导出' },
+            ].map(t => h('button', {
+              key: t.id,
+              onClick: () => { setSubTab(t.id); if (t.id === 'preview') runPreview(); },
+              style: btnStyle(subTab === t.id),
+            }, t.label))
+          )
+        ),
+
+        // 1. 提示词积木 + 底部贴脸 Author's Note
+        subTab === 'blocks' && h('div', null,
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 } },
+              h('div', null,
+                h('strong', null, '提示词积木（按顺序拼接，支持独立开关与分渠道生效）'),
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, '支持宏变量：{{char}} {{user}} {{scene}} {{time}} {{date}} {{mood}} {{activity}}')
+              ),
+              h('button', { style: btnStyle(false), onClick: addBlock }, '➕ 添加积木')
+            ),
+            ...(activePreset.blocks || []).map((b, idx) => {
+              const isOpen = Boolean(expandedIds[b.id]);
+              return h('div', {
+                key: b.id,
+                style: {
+                  border: '1px solid ' + (b.enabled ? theme.borderStrong : theme.border),
+                  borderRadius: 12, padding: 10, marginBottom: 8,
+                  opacity: b.enabled ? 1 : 0.6,
+                  background: theme.inputBg,
+                },
+              },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 180 } },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: b.enabled !== false,
+                      onChange: e => updatePreset(p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, enabled: e.target.checked } : x) })),
+                    }),
+                    h('strong', { style: { fontSize: 13, cursor: 'pointer' }, onClick: () => setExpandedIds(prev => ({ ...prev, [b.id]: !prev[b.id] })) }, `${idx + 1}. ${b.title}`),
+                    badge(b.position === 'post_history' ? '底部贴脸' : '顶部 System', b.position === 'post_history' ? theme.warn : theme.accent),
+                    h('span', { style: { fontSize: 11.5, color: theme.sub } }, `${(b.content || '').length}字 · ${(b.scenes || ['all']).join('/')}`)
+                  ),
+                  h('div', { style: { display: 'flex', gap: 4 } },
+                    h('button', { style: { ...btnStyle(false), padding: '3px 8px', fontSize: 11.5 }, disabled: idx === 0, onClick: () => moveBlock(idx, -1) }, '↑'),
+                    h('button', { style: { ...btnStyle(false), padding: '3px 8px', fontSize: 11.5 }, disabled: idx === activePreset.blocks.length - 1, onClick: () => moveBlock(idx, 1) }, '↓'),
+                    h('button', { style: { ...btnStyle(false), padding: '3px 9px', fontSize: 11.5 }, onClick: () => setExpandedIds(prev => ({ ...prev, [b.id]: !prev[b.id] })) }, isOpen ? '收起' : '编辑'),
+                    h('button', { style: { ...btnStyle(false, true), padding: '3px 8px', fontSize: 11.5 }, onClick: () => updatePreset(p => ({ ...p, blocks: p.blocks.filter(x => x.id !== b.id) })) }, '删')
+                  )
+                ),
+                isOpen && h('div', { style: { marginTop: 10, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
+                  h('div', { style: gridCols('1fr 160px') },
+                    h('input', {
+                      style: inputStyle, value: b.title, placeholder: '积木标题',
+                      onChange: e => updatePreset(p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, title: e.target.value } : x) })),
+                    }),
+                    h('select', {
+                      style: inputStyle, value: b.position || 'system',
+                      onChange: e => updatePreset(p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, position: e.target.value } : x) })),
+                    },
+                      h('option', { value: 'system' }, '位置：顶部 System'),
+                      h('option', { value: 'post_history' }, '位置：底部贴脸')
+                    )
+                  ),
+                  h('div', { style: { margin: '8px 0' } },
+                    sceneChips(b.scenes, sid => updatePreset(p => ({
+                      ...p,
+                      blocks: p.blocks.map(x => x.id === b.id ? { ...x, scenes: toggleSceneIn(x.scenes, sid) } : x),
+                    })))
+                  ),
+                  h('textarea', {
+                    style: { ...inputStyle, minHeight: 110, lineHeight: 1.55, fontFamily: 'inherit' },
+                    value: b.content,
+                    onChange: e => updatePreset(p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, content: e.target.value } : x) })),
+                  })
+                )
+              );
+            })
+          ),
+          // 底部贴脸提醒 Author's Note
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+              h('strong', null, "📌 底部贴脸提醒（Author's Note · 离输出最近，防飘防八股最强）"),
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' } },
+                h('input', {
+                  type: 'checkbox',
+                  checked: activePreset.author_note?.enabled !== false,
+                  onChange: e => updatePreset(p => ({ ...p, author_note: { ...(p.author_note || {}), enabled: e.target.checked } })),
+                }),
+                '启用底部贴脸注入'
+              )
+            ),
+            h('div', { style: { margin: '8px 0' } },
+              sceneChips(activePreset.author_note?.scenes, sid => updatePreset(p => ({
+                ...p,
+                author_note: { ...(p.author_note || {}), scenes: toggleSceneIn(p.author_note?.scenes, sid) },
+              })))
+            ),
+            h('textarea', {
+              style: { ...inputStyle, minHeight: 74, lineHeight: 1.55, fontFamily: 'inherit' },
+              value: activePreset.author_note?.content || '',
+              placeholder: '写 1~2 句最核心的语气/风格提醒，会在每轮上下文末尾贴脸注入...',
+              onChange: e => updatePreset(p => ({ ...p, author_note: { ...(p.author_note || {}), content: e.target.value } })),
+            })
+          )
+        ),
+
+        // 2. 世界书 Lorebook
+        subTab === 'lorebook' && h('div', { style: cardStyle },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+            h('div', null,
+              h('strong', null, '📖 世界书 / 触发式设定集（World Info）'),
+              h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, '聊天触发关键词（支持 /正则/i）时按优先级自动注入，平时 0 Token 消耗')
+            ),
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              h('span', { style: { fontSize: 12, color: theme.sub } }, '单轮预算(字)'),
+              h('input', {
+                style: { ...inputStyle, width: 78 }, type: 'number', min: 150, max: 2000,
+                value: tavern.lorebook_budget ?? 600,
+                onChange: e => setTavern(prev => ({ ...prev, lorebook_budget: Number(e.target.value) || 600 })),
+              }),
+              h('button', { style: btnStyle(false), onClick: addLore }, '➕ 添加条目')
+            )
+          ),
+          ...(tavern.lorebook || []).map(entry => h('div', {
+            key: entry.id,
+            style: { border: '1px solid ' + theme.border, borderRadius: 12, padding: 10, marginBottom: 8, background: theme.inputBg },
+          },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 } },
+                h('input', {
+                  type: 'checkbox', checked: entry.enabled !== false,
+                  onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, enabled: e.target.checked } : x) })),
+                }),
+                h('input', {
+                  style: { ...inputStyle, maxWidth: 200 }, value: entry.title, placeholder: '条目标题',
+                  onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, title: e.target.value } : x) })),
+                }),
+                h('label', { style: { fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 } },
+                  h('input', {
+                    type: 'checkbox', checked: entry.constant === true,
+                    onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, constant: e.target.checked } : x) })),
+                  }),
+                  '常驻'
+                ),
+                h('span', { style: { fontSize: 11.5, color: theme.sub } }, '优先级'),
+                h('input', {
+                  style: { ...inputStyle, width: 58 }, type: 'number', min: 0, max: 100, value: entry.priority ?? 50,
+                  onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, priority: Number(e.target.value) || 50 } : x) })),
+                })
+              ),
+              h('button', {
+                style: { ...btnStyle(false, true), padding: '3px 8px', fontSize: 11.5 },
+                onClick: () => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.filter(x => x.id !== entry.id) })),
+              }, '删除')
+            ),
+            h('div', { style: { ...gridCols('1fr 150px'), marginTop: 8 } },
+              h('input', {
+                style: inputStyle,
+                value: (entry.keys || []).join(', '),
+                placeholder: '触发关键词（逗号分隔，支持 /正则/i）',
+                onChange: e => setTavern(prev => ({
+                  ...prev,
+                  lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, keys: e.target.value.split(/[,，]+/).map(s => s.trim()).filter(Boolean) } : x),
+                })),
+              }),
+              h('select', {
+                style: inputStyle, value: entry.position || 'post_history',
+                onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, position: e.target.value } : x) })),
+              },
+                h('option', { value: 'post_history' }, '注入：底部贴脸'),
+                h('option', { value: 'system' }, '注入：顶部 System')
+              )
+            ),
+            h('div', { style: { margin: '6px 0' } },
+              sceneChips(entry.scenes, sid => setTavern(prev => ({
+                ...prev,
+                lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, scenes: toggleSceneIn(x.scenes, sid) } : x),
+              })))
+            ),
+            h('textarea', {
+              style: { ...inputStyle, minHeight: 64, lineHeight: 1.5, fontFamily: 'inherit' },
+              value: entry.content,
+              placeholder: '触发后注入的设定内容（支持 {{char}} / {{user}} 等宏变量）',
+              onChange: e => setTavern(prev => ({ ...prev, lorebook: prev.lorebook.map(x => x.id === entry.id ? { ...x, content: e.target.value } : x) })),
+            })
+          ))
+        ),
+
+        // 3. 实时编译预览
+        subTab === 'preview' && h('div', { style: cardStyle },
+          h('strong', null, '🔍 实时分场景编译预览（看看模型实际收到的最终提示词）'),
+          h('div', { style: { ...gridCols('150px 1fr auto'), marginTop: 10, marginBottom: 10 } },
+            h('select', { style: inputStyle, value: previewScene, onChange: e => setPreviewScene(e.target.value) },
+              h('option', { value: 'private' }, 'QQ 私聊'),
+              h('option', { value: 'group' }, 'QQ 群聊'),
+              h('option', { value: 'tieba' }, '百度贴吧'),
+              h('option', { value: 'bilibili' }, 'B站')
+            ),
+            h('input', { style: inputStyle, value: previewQuery, onChange: e => setPreviewQuery(e.target.value), placeholder: '输入模拟消息以测试世界书关键词触发...' }),
+            h('button', { style: btnStyle(true), disabled: saving, onClick: () => runPreview(previewScene, previewQuery) }, '编译预览')
+          ),
+          previewRes && h('div', null,
+            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
+              badge(`预设：${previewRes.presetName}`, theme.accent),
+              badge(`生效积木：${previewRes.activeBlockCount} 块`, theme.ok),
+              badge(`总字数：${previewRes.totalChars}`, theme.sub),
+              badge(`命中世界书：${(previewRes.matchedLore || []).length} 条`, (previewRes.matchedLore || []).length ? theme.warn : theme.sub)
+            ),
+            (previewRes.matchedLore || []).length > 0 && h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 8 } },
+              '命中条目：' + previewRes.matchedLore.map(m => `${m.title}[${m.hit_key}]`).join(' · ')
+            ),
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '顶部 System Prompt：'),
+            h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.55, padding: 10, borderRadius: 10, background: theme.inputBg, border: '1px solid ' + theme.border, maxHeight: 280, overflowY: 'auto' } }, previewRes.systemPrompt || '(空)'),
+            h('div', { style: { fontSize: 12, fontWeight: 600, margin: '8px 0 4px' } }, "底部贴脸注入（Author's Note + 世界书）："),
+            h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.55, padding: 10, borderRadius: 10, background: theme.inputBg, border: '1px solid ' + theme.border, maxHeight: 180, overflowY: 'auto' } }, previewRes.postHistoryPrompt || '(无)')
+          )
+        ),
+
+        // 4. 角色卡导入导出
+        subTab === 'card' && h('div', { style: cardStyle },
+          h('strong', null, '🃏 SillyTavern V2 角色卡 JSON 导入 / 导出'),
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' } },
+            h('button', { style: btnStyle(true), onClick: handleExportCard }, '📤 导出当前角色卡 JSON'),
+            h('button', { style: btnStyle(false), disabled: saving || !importText.trim(), onClick: handleImportCard }, '📥 导入下方 JSON 为新预设')
+          ),
+          exportText && h('textarea', {
+            style: { ...inputStyle, minHeight: 140, fontFamily: 'monospace', fontSize: 11.5, marginBottom: 10 },
+            readOnly: true,
+            value: exportText,
+          }),
+          h('textarea', {
+            style: { ...inputStyle, minHeight: 140, fontFamily: 'monospace', fontSize: 11.5 },
+            placeholder: '粘贴 SillyTavern V2 角色卡 JSON（支持 description / personality / mes_example / post_history_instructions / character_book 世界书）...',
+            value: importText,
+            onChange: e => setImportText(e.target.value),
+          })
+        )
+      );
+    }
+
     function PersonaLabPanel(props) {
       const { theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols, setMsg, fmtTime, onApplied } = props;
       const [mode, setMode] = React.useState('chat'); // chat | ab | prompt | backups
@@ -4118,14 +4620,17 @@ window.__ModuleLoader__.load({
       const renderPersona = () => {
         if (curSub === 'core') {
           return h('div', null,
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                h('strong', null, `核心人格设定 · ${(form.persona || '').length} 字`),
-                badge('全渠道共用 · Prompt Cache 保护', theme.accent)
-              ),
-              h('textarea', { style: { ...inputStyle, minHeight: isMobile ? 210 : 280, lineHeight: 1.6, marginTop: 10, fontFamily: 'inherit' }, value: form.persona, onChange: e => patchForm('persona', e.target.value) }),
-              h('div', { style: { marginTop: 10 } }, h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存人格与表达配置'))
-            ),
+            h(TavernPersonaPanel, {
+              theme,
+              isMobile,
+              cardStyle,
+              inputStyle,
+              btnStyle,
+              badge,
+              gridCols,
+              setMsg,
+              onSaved: load,
+            }),
             h('div', { style: cardStyle },
               h('strong', null, '人格防稀释与全局表达规则'),
               h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
