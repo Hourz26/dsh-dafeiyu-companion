@@ -2900,6 +2900,12 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     } finally {
       await v5Up.close()
     }
+
+    // 15. 验证贴吧分段标记清理不吞空格（‹split› -> 空格）与 rich_text 换行转 <br> / 楼中楼转空格
+    const { assertCleanTiebaBody } = await import('../lib/tieba-reader.mjs')
+    assert.equal(assertCleanTiebaBody('哈哈哈哈‹split›这也太离谱了'), '哈哈哈哈 这也太离谱了', '贴吧清理 ‹split› 不应吞掉间隔导致前后粘连')
+    assert.equal(assertCleanTiebaBody('第一句\n‹split›\n第二句'), '第一句\n第二句', '换行包裹的 ‹split› 应保留换行')
+    assert.equal(assertCleanTiebaBody('  <split>开头这句  '), '开头这句', '首尾多余 split 标记应清理干净')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
