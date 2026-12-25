@@ -637,6 +637,14 @@ window.__ModuleLoader__.load({
                 style: btnStyle(false),
                 disabled: busy,
                 onClick: () => runAction(async () => {
+                  const r = await learnReq('/distill-mindsets', { method: 'POST', body: JSON.stringify({ minSamples: 2 }) });
+                  setMsg?.(r.ok ? `已从 ${r.sampleCount || 0} 条案例提炼 ${r.created || 0} 条常驻思维心法（进入待审查队列）` : `暂未提炼：${r.reason || '样本不足'}`);
+                }),
+              }, '🧠 提炼思维心法'),
+              h('button', {
+                style: btnStyle(false),
+                disabled: busy,
+                onClick: () => runAction(async () => {
                   const r = await learnReq('/migrate-legacy', { method: 'POST', body: '{}' });
                   setMsg?.(`已迁移旧规则：黑话 ${r.jargonImported || 0} 条、表达 ${r.styleImported || 0} 条`);
                 }),
@@ -3697,7 +3705,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { ...gridCols('1fr 1fr 1fr'), gap: 8 } },
                 field('上传抽象梗图', h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', onChange: onPickMemeFile, style: inputStyle })),
                 field('主风格', h('select', { style: inputStyle, value: memeVibe, onChange: e => setMemeVibe(e.target.value) },
-                  ['抽象', '阴阳怪气', '嘲讽', '反转', '无语', '攻击', '乐子'].map(v => h('option', { key: v, value: v }, v))
+                  ['抽象', '阴阳怪气', '嘲讽', '反转', '同构类比', '无语', '攻击', '乐子'].map(v => h('option', { key: v, value: v }, v))
                 )),
                 field('梗图名（可选，留空自动识别）', h('input', { style: inputStyle, placeholder: '如：孙笑川西装蹲比耶', value: memeName, onChange: e => setMemeName(e.target.value) }))
               ),

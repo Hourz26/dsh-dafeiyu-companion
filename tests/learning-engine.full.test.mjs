@@ -253,6 +253,30 @@ test('Tieba browsing feeds Learning Engine v2 review queue directly and retires 
     assert.ok(inj.promptBlock.includes('顺着字面条件硬凑'), '跨吧召回的 few_shot 应包含拆解后的思维套路');
     assert.ok(inj.promptBlock.includes('孙笑川西装蹲比耶'), '跨吧召回的 few_shot 应包含高赞神回复范例');
 
+    // 验证第二层元归纳：从贴吧案例蒸馏出跨话题常驻思维心法 -> 批准后不依赖向量命中，任何无关 query 都常驻注入
+    const adapterDistill = createCompanionLearningAdapter({
+      dbPath: ':memory:',
+      enableTimers: false,
+      llmJson: async () => ({
+        proposals: [{
+          title: '结构类比降维',
+          proposed_patch: '遇到宏大名场面或离谱翻车时，优先联想猫鼠队等童年动画同构画面降维打击；遇正经要求则用违和抽象图字面反杀。',
+          reason: '综合多条贴吧高赞案例的跨话题喜剧机制',
+          evidence: ['顺字面反讽拆台', '先学会挨骂'],
+          confidence: 0.9,
+        }],
+      }),
+    });
+    adapterDistill.ingestTiebaLearning({ bar: '孙笑川', kind: 'few_shot', label: '顺字面反讽拆台', situation: '提离谱要求', meaning: '字面反杀', sourceQuote: '甩孙笑川比耶', globalStyle: true });
+    adapterDistill.ingestTiebaLearning({ bar: '大肥鱼', kind: 'few_shot', label: '猫鼠队上大分', situation: '聊名场面', meaning: '动画同构降维', sourceQuote: '猫和老鼠经典翻车图', globalStyle: true });
+    const dRes = await adapterDistill.engine.distillMindsets({ minSamples: 2 });
+    assert.equal(dRes.ok, true);
+    assert.equal(dRes.created, 1, '元归纳应生成 1 条跨话题常驻思维心法提案');
+    adapterDistill.engine.store.approvePersonaReview(dRes.items[0].id);
+    const unrelatedInj = adapterDistill.beforeReply({ scopeId: 'tieba:大肥鱼', query: '完全不相关的新话题今天吃拉面', recordUse: false });
+    assert.ok(unrelatedInj.promptBlock.includes('结构类比降维') && unrelatedInj.promptBlock.includes('猫鼠队'), '批准后的思维心法应常驻注入，不依赖向量命中');
+    await adapterDistill.close();
+
     // 2. 验证 ProactiveEngine.runIdleTiebaBrowse 写入 v2 且不再写旧表 learning_cards
     store.updateSettings({
       tieba: { enabled: true, bars: ['图拉丁'], learning_bars: ['图拉丁'] },
