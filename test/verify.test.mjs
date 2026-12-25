@@ -2261,9 +2261,12 @@ test('Proactive rhythm learning, adaptive morning/idle, private & group goodnigh
     })
     proactive.lastUserActiveAt = fakeNow - 120 * 60000
 
-    // 2. 08:05 处于主人睡眠带，不会发早安也不会发空闲搭话
+    // 2. 08:05 处于主人睡眠带，不会发早安也不会发空闲搭话，连 tieba_share 也会被中央门控拦住
     const rEarly = await proactive.evaluateOnce({ manual: false })
     assert.equal(rEarly.sent, false, '08:05 应顺应主人晚起作息，不机械早安打扰')
+    const rTiebaGate = proactive._canSendProactive(store.getSettings(), getCalendarInfo(fakeNow), { manual: false, kind: 'tieba_share', targetQq: '3351763568' })
+    assert.equal(rTiebaGate.ok, false, '08:05 处于主人睡眠带，逛吧分享 tieba_share 也绝不能提前私聊打扰')
+    assert.match(rTiebaGate.reason, /睡眠带/)
 
     // 3. 推进到自适应早安窗口内 -> 正常发出早安
     fakeNow = new Date('2026-12-23T00:00:00+08:00').getTime() + (rh.morning_window.start_min + 5) * 60000
