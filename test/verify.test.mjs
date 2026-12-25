@@ -2762,13 +2762,42 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const afterAct = store.listIdleActivities(5).find(a => a.id === act.id)
     assert.equal(afterAct?.shared_to_owner, 1, '备选贴吧话题在 idle_chat 发出后应标记已消费防重复')
 
-    // 13. 验证贴吧公开连贯上下文：包含近期真实贴吧发言与公开见闻，但严格隔离主人私聊吵醒状态/隐私
+    // 13. 验证贴吧完整接入记忆系统（v5 tieba:public + 旧库 kind='tieba' 去重召回 + 近期真实发言），且严格隔离主人私聊隐私
     store.updateLifeState({ current_activity: '睡梦中被主人消息吵醒，迷迷糊糊揉眼睛' })
     store.createTiebaOutbox({ kind: 'tieba.reply', bar: '大肥鱼', thread_id: '999', body: '哈哈这思考链也太离谱了', status: 'confirmed' })
-    const selfCtx = proactiveMerge._buildTiebaSelfContext('大肥鱼')
-    assert.ok(selfCtx.includes('哈哈这思考链也太离谱了'), '贴吧上下文应带入自己近期真实发过的贴吧发言')
+    store.addMemory({ target_qq: '', kind: 'tieba', content: '在「大肥鱼吧」《旧帖》回复了「阿鲸」：「哈哈这思考链也太离谱了」' }) // 应与 outbox 去重
+    store.addMemory({ target_qq: '', kind: 'tieba', content: '在「大肥鱼吧」《早年聊番茄蛋汤》回复了「小鱼」：「番茄多放俩才够味」' }) // 应作为长期记忆召回
+    const fakeV5Adapter = {
+      beforeReply: async ({ sessionId }) => {
+        assert.equal(sessionId, 'tieba:public', '贴吧 v5 记忆召回应使用独立的 tieba:public 公开会话域')
+        return {
+          pinned: [
+            { content: '名字：大肥鱼的名字是二六型大肥鱼' },
+            { content: '大学生：主人自称是大学生，经济上不宽裕。' },
+          ],
+          recalled: [
+            { content: '上次在大肥鱼吧和吧友聊过番茄蛋汤配米饭。' },
+          ],
+        }
+      },
+    }
+    const tiebaMemEngine = new MemoryEngine({ store })
+    const proactiveTiebaMem = new ProactiveEngine({
+      store,
+      life,
+      memoryEngine: tiebaMemEngine,
+      memoryAdapter: fakeV5Adapter,
+      onebot: { connected: true },
+      sendToModel: async () => '',
+    })
+    const selfCtx = await proactiveTiebaMem._buildTiebaSelfContext('大肥鱼', '番茄蛋汤 思考链')
+    assert.ok(selfCtx.includes('二六型大肥鱼'), '贴吧上下文应保留公开核心设定')
+    assert.ok(selfCtx.includes('番茄蛋汤配米饭'), '贴吧上下文应接入 v5 贴吧向量记忆')
+    assert.ok(selfCtx.includes('哈哈这思考链也太离谱了'), '贴吧上下文应带入近期真实贴吧发言')
+    assert.ok(selfCtx.includes('番茄多放俩才够味'), '贴吧上下文应召回旧库 kind=tieba 长期记忆')
+    assert.equal(selfCtx.split('哈哈这思考链也太离谱了').length - 1, 1, '短期发言与旧库贴吧记忆重复时应自动去重，不出现两份')
     assert.ok(selfCtx.includes('魂游算不算小众'), '贴吧上下文应带入近期公开逛吧见闻')
-    assert.ok(!selfCtx.includes('主人') && !selfCtx.includes('吵醒'), '贴吧上下文绝不能泄露主人私聊状态')
+    assert.ok(!selfCtx.includes('主人') && !selfCtx.includes('吵醒') && !selfCtx.includes('不宽裕'), '贴吧上下文绝不能泄露主人私聊状态或隐私设定')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })

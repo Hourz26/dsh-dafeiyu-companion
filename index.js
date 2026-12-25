@@ -281,6 +281,7 @@ export async function apply(ctx, config = {}) {
     store,
     life,
     memoryEngine,
+    memoryAdapter,
     learningAdapter,
     tieba,
     stickerEngine,
