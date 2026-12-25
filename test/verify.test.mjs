@@ -2914,6 +2914,63 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const dLong = computeDebounceDelayMs('这是一段特别特别长的消息用来测试对数曲线收敛到下限不会低于最小等待时间'.repeat(2), { minWait: 3500, maxWait: 5500 })
     assert.ok(dShort > dMid && dMid > dLong, `防抖应按字数对数平滑递减: short=${dShort} mid=${dMid} long=${dLong}`)
     assert.ok(dLong >= 3500 && dShort <= 5500, `防抖应在 [3500, 5500] 范围内: short=${dShort} long=${dLong}`)
+
+    // 17. 验证独立梗图库（MemeEngine）与贴吧看图 + 纯发梗图回帖（且绝不走表情包概率兜底）
+    const { MemeEngine } = await import('../lib/meme-engine.mjs')
+    const tinyPng = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex')
+    const memeEng = new MemeEngine({ store, fetcher: async () => { throw new Error('offline') } })
+    const collected = await memeEng.collectMemeFromBytes({
+      bytes: tinyPng,
+      mediaType: 'image/png',
+      name: '孙笑川西装蹲比耶',
+      vibe: '抽象',
+      caption: '孙笑川穿西装蹲在地上双手比耶，用来反讽证件照或自拍要求',
+      use_when: '别人让你发正面比耶照片时一图杀帖',
+      tags: '孙笑川 比耶 西装 证件照 抽象',
+      autoDescribe: false,
+    })
+    assert.equal(collected.ok, true)
+    assert.equal(collected.duplicate, false)
+    const dupCheck = await memeEng.collectMemeFromBytes({ bytes: tinyPng, mediaType: 'image/png', autoDescribe: false })
+    assert.equal(dupCheck.duplicate, true, '相同图片哈希应自动去重')
+    const memeFound = await memeEng.searchMemes({ query: '比耶 证件照 孙笑川', limit: 3 })
+    assert.equal(memeFound.items[0]?.name, '孙笑川西装蹲比耶', '独立梗图库应能按梗点检出对应抽象图')
+    assert.equal(store.listStickers({ query: '孙笑川' }).length, 0, '独立梗图库必须与表情包库完全隔离')
+
+    // 验证贴吧支持看主楼图 + 纯发梗图（reply="" + meme_query）
+    let capturedTiebaPrompt = ''
+    let capturedReplyPayload = null
+    const memeEngMock = Object.assign(memeEng, {
+      describeTiebaImageUrl: async () => '一张大肥鱼证件照合格示例图，要求面向正前方双手比耶',
+    })
+    const proactiveMemeTieba = new ProactiveEngine({
+      store,
+      life,
+      memeEngine: memeEngMock,
+      tieba: {
+        canReplyBar: () => ({ ok: true }),
+        listBar: async () => ({ threads: [{ thread_id: '777888', title: '鱼来，请参考图中的要求发一张自己的照片', reply_count: 12 }] }),
+        readThread: async () => ({
+          bar: '大肥鱼',
+          title: '鱼来，请参考图中的要求发一张自己的照片',
+          posts: [{ floor: 1, author: '吧友A', text: '参考图发一张', images: ['https://example.com/idcard.jpg'] }],
+        }),
+        replyThread: async (payload) => {
+          capturedReplyPayload = payload
+          return { ok: true, status: 'confirmed', has_image: true }
+        },
+      },
+      llmCall: async (p) => {
+        capturedTiebaPrompt = p
+        return JSON.stringify({ skip: false, reply: '', meme_query: '孙笑川 比耶 证件照', sticker_query: null, collect_meme_index: null })
+      },
+    })
+    store.updateSettings({ tieba: { enabled: true, autonomous_reply_bars: ['大肥鱼'], permissions: { reply: true, image_reply: true } } })
+    const tbMemeRes = await proactiveMemeTieba.runTiebaInteract({ manual: true, bar: '大肥鱼', mode: 'go', action: 'reply' })
+    assert.equal(tbMemeRes.ok, true)
+    assert.ok(capturedTiebaPrompt.includes('双手比耶'), '贴吧回帖应先看懂主楼配图内容')
+    assert.equal(capturedReplyPayload?.body, '', '贴吧应支持纯发梗图不配字')
+    assert.ok(String(capturedReplyPayload?.image_path || '').includes('/memes/'), '贴吧主动填 meme_query 时应发出独立梗图库里的梗图')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
