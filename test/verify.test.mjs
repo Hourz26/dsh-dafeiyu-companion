@@ -2906,6 +2906,14 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.equal(assertCleanTiebaBody('哈哈哈哈‹split›这也太离谱了'), '哈哈哈哈 这也太离谱了', '贴吧清理 ‹split› 不应吞掉间隔导致前后粘连')
     assert.equal(assertCleanTiebaBody('第一句\n‹split›\n第二句'), '第一句\n第二句', '换行包裹的 ‹split› 应保留换行')
     assert.equal(assertCleanTiebaBody('  <split>开头这句  '), '开头这句', '首尾多余 split 标记应清理干净')
+
+    // 16. 验证私聊防抖对数平滑曲线：短句等得更接近 maxWait，中长句平滑过渡且不低于 minWait
+    const { computeDebounceDelayMs } = await import('../lib/chat-pipeline.mjs')
+    const dShort = computeDebounceDelayMs('卧槽', { minWait: 3500, maxWait: 5500 })
+    const dMid = computeDebounceDelayMs('今天晚上你想吃什么呀咱们点个外卖', { minWait: 3500, maxWait: 5500 })
+    const dLong = computeDebounceDelayMs('这是一段特别特别长的消息用来测试对数曲线收敛到下限不会低于最小等待时间'.repeat(2), { minWait: 3500, maxWait: 5500 })
+    assert.ok(dShort > dMid && dMid > dLong, `防抖应按字数对数平滑递减: short=${dShort} mid=${dMid} long=${dLong}`)
+    assert.ok(dLong >= 3500 && dShort <= 5500, `防抖应在 [3500, 5500] 范围内: short=${dShort} long=${dLong}`)
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
