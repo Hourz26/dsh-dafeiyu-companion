@@ -201,3 +201,115 @@ test('BilibiliEngine 扫码登录 + 读视频/字幕/热评 + 权限门控 + Dry
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('B站私信 ‹split› 分气泡发送 + 完整双向历史上下文注入 + 合并多条未读 + 过滤陈年旧私信', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-bili-dm-'))
+  try {
+    const nowMs = 1798209000000
+    const nowSec = Math.floor(nowMs / 1000)
+    const store = new DafeiyuStore(dir, { now: () => nowMs })
+    const sentPayloads = []
+    const fakeFetcher = async (url, opts = {}) => {
+      const okJson = (data) => ({
+        ok: true,
+        status: 200,
+        headers: { getSetCookie: () => [] },
+        text: async () => JSON.stringify(data),
+      })
+      if (url.includes('/x/web-interface/nav')) {
+        return okJson({
+          code: 0,
+          data: {
+            isLogin: true,
+            mid: 88888,
+            uname: '大肥鱼测试号',
+            wbi_img: {
+              img_url: 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+              sub_url: 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+            },
+          },
+        })
+      }
+      if (url.includes('/svr_sync/v1/svr_sync/fetch_session_msgs')) {
+        return okJson({
+          code: 0,
+          data: {
+            messages: [
+              // 3 天前的老消息（应标 handled=1 不回复）
+              { msg_key: '100', msg_seqno: 1, sender_uid: 12345, timestamp: nowSec - 86400 * 3, msg_type: 1, content: JSON.stringify({ content: '三天前的旧消息' }) },
+              // 大肥鱼刚发出的分享
+              { msg_key: '101', msg_seqno: 2, sender_uid: 88888, timestamp: nowSec - 120, msg_type: 1, content: JSON.stringify({ content: '分享个视频给你：影视飓风美食' }) },
+              // 对方连发两条未读消息 + 一张图片
+              { msg_key: '102', msg_seqno: 3, sender_uid: 12345, timestamp: nowSec - 60, msg_type: 1, content: JSON.stringify({ content: '看到了看到了' }) },
+              { msg_key: '103', msg_seqno: 4, sender_uid: 12345, timestamp: nowSec - 30, msg_type: 1, content: JSON.stringify({ content: '你在b站用split试试' }) },
+              { msg_key: '104', msg_seqno: 5, sender_uid: 12345, timestamp: nowSec - 20, msg_type: 2, content: JSON.stringify({ url: 'https://i0.hdslb.com/test.png' }) },
+            ],
+          },
+        })
+      }
+      if (url.includes('/web_im/v1/web_im/send_msg')) {
+        const sp = new URLSearchParams(String(opts.body || ''))
+        const contentObj = JSON.parse(sp.get('msg[content]') || '{}')
+        sentPayloads.push(contentObj.content)
+        return okJson({ code: 0, data: { msg_key_str: `sent_${sentPayloads.length}` } })
+      }
+      return okJson({ code: 0, data: {} })
+    }
+
+    store.updateSettings({
+      bilibili: {
+        ...store.getSettings().bilibili,
+        enabled: true,
+        min_write_interval_sec: 60,
+        dm_scope: 'allowlist',
+        dm_allowed_uids: ['12345'],
+        permissions: { ...store.getSettings().bilibili.permissions, direct_message: true },
+      },
+    })
+
+    const bili = new BilibiliEngine({ store, fetcher: fakeFetcher, now: () => nowMs })
+    await bili.saveCookie('SESSDATA=sess_ok; bili_jct=0123456789abcdef0123456789abcdef; DedeUserID=88888')
+
+    // 1. 拉取私信收件箱：三天前老消息不入未读，三条新消息全部入未读
+    const inbox = await bili.checkDmInbox()
+    assert.equal(inbox.ok, true)
+    assert.equal(inbox.fresh_count, 3)
+    const unhandled = store.listUnhandledBilibiliInbox(10)
+    assert.equal(unhandled.length, 3)
+    assert.equal(unhandled[0].content, '看到了看到了')
+    assert.equal(unhandled[1].content, '你在b站用split试试')
+    assert.equal(unhandled[2].content, '[图片]')
+
+    // 2. 自动回复：注入完整历史上下文 + 合并三条未读 + ‹split› 分气泡发送 + 整批标记已读
+    let capturedPrompt = ''
+    const proactive = new ProactiveEngine({
+      store,
+      life: { tickLifeState: () => ({ sleep_stage: 'awake' }) },
+      bilibili: bili,
+      onebot: {},
+      sendToModel: async () => '',
+      llmCall: async (p) => {
+        capturedPrompt = p
+        return '哼哼‹split›现在能分条发啦‹split›看到影视飓风那个视频没呀'
+      },
+      now: () => nowMs,
+    })
+
+    // 加速 sendDm 气泡停顿
+    const origSendDm = bili.sendDm.bind(bili)
+    bili.sendDm = (opts) => origSendDm({ ...opts, sleepFn: async () => {} })
+
+    const res = await proactive.replyUnhandledBilibiliInboxOnce()
+    assert.equal(res.ok, true)
+    assert.equal(res.handled_count, 3)
+    assert.match(capturedPrompt, /分享个视频给你：影视飓风美食/)
+    assert.match(capturedPrompt, /看到了看到了/)
+    assert.match(capturedPrompt, /你在b站用split试试/)
+    assert.deepEqual(sentPayloads, ['哼哼', '现在能分条发啦', '看到影视飓风那个视频没呀'])
+    assert.equal(store.listUnhandledBilibiliInbox(10).length, 0)
+
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
