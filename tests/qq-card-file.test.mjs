@@ -491,4 +491,29 @@ test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格�
   assert.match(h2, /语音消息「记住了」/)
   assert.match(h2, /sticker_issue_13_001/)
   assert.match(h2, /路径:\/tmp\/0170_sticker_issue_13_001\.png/)
+
+  // 持久化验证：重启后重新实例化 DshCompanionBridge 仍能恢复上一轮兜底表情包与路径
+  const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-automedia-kv-'))
+  try {
+    const store = new DafeiyuStore(dir, { now: () => 100000 })
+    const b1 = new DshCompanionBridge({ store, now: () => 100000 })
+    b1.noteAutoMediaSent({
+      targetType: 'private',
+      targetId: '3351763568',
+      kind: 'sticker',
+      name: 'file_5614072',
+      pack: '官方表情包1号',
+      emotion: '通用',
+      file_path: '/tmp/file_5614072.jpg',
+      turnStartedAt: 98000,
+      at: 99000,
+    })
+    const b2 = new DshCompanionBridge({ store, now: () => 100000 })
+    const restored = b2._buildAutoMediaHint('private:3351763568')
+    assert.match(restored, /file_5614072/)
+    assert.match(restored, /路径:\/tmp\/file_5614072\.jpg/)
+    store.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
