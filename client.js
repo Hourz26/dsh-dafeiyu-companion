@@ -2469,7 +2469,7 @@ window.__ModuleLoader__.load({
         if (!biliQr || !biliQr.login_id || !['waiting', 'scanned'].includes(biliQr.status)) return;
         const timer = setInterval(async () => {
           try {
-            const res = await fetch(API_BASE + '/bilibili/login/poll', {
+            const res = await fetch(API + '/bilibili/login/poll', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ login_id: biliQr.login_id }),
@@ -4471,13 +4471,13 @@ window.__ModuleLoader__.load({
       };
 
       const renderBilibili = () => {
-        const bs = snap?.bilibili_status || {};
-        const watched = snap?.bilibili_watched || [];
-        const outbox = snap?.bilibili_outbox || [];
+        const bs = data?.bilibili_status || {};
+        const watched = data?.bilibili_watched || [];
+        const outbox = data?.bilibili_outbox || [];
         const startQr = async () => {
           setSaving(true);
           try {
-            const res = await fetch(API_BASE + '/bilibili/login/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            const res = await fetch(API + '/bilibili/login/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             const json = await res.json();
             if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
             setBiliQr(json);
@@ -4489,7 +4489,7 @@ window.__ModuleLoader__.load({
         const runBiliScroll = async (testComment) => {
           setSaving(true);
           try {
-            const res = await fetch(API_BASE + '/bilibili/scroll', {
+            const res = await fetch(API + '/bilibili/scroll', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -4578,7 +4578,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 12.5, lineHeight: 1.7 } },
                 h('div', { style: { fontWeight: 600 } }, biliQr.status === 'scanned' ? '✅ 已扫码，请在手机上点确认' : (biliQr.status === 'expired' ? '⏰ 二维码已过期' : '📷 请打开手机 B站 App 扫一扫')),
                 h('div', { style: { color: theme.sub } }, biliQr.message || '每 2.5 秒自动检测扫码状态…'),
-                h('button', { style: { ...btnStyle(false), marginTop: 6 }, onClick: () => { setBiliQr(null); fetch(API_BASE + '/bilibili/login/cancel', { method: 'POST' }).catch(() => {}); } }, '取消扫码')
+                h('button', { style: { ...btnStyle(false), marginTop: 6 }, onClick: () => { setBiliQr(null); fetch(API + '/bilibili/login/cancel', { method: 'POST' }).catch(() => {}); } }, '取消扫码')
               )
             ),
             h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
@@ -4602,7 +4602,7 @@ window.__ModuleLoader__.load({
           h('div', { style: cardStyle },
             h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '⚙️ B站刷站与互动权限（融合 BiliScroll 日报 + 统一学习/记忆）'),
             checkRow('启用 B站自动刷站总开关', 'biliEnabled'),
-            grid2(
+            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 } },
               field('默认刷站来源', h('select', {
                 style: inputStyle, value: form.biliFeedMode, onChange: e => patchForm('biliFeedMode', e.target.value),
               },
@@ -4631,7 +4631,7 @@ window.__ModuleLoader__.load({
             checkRow('允许给喜欢的视频点赞', 'biliPermLike'),
             checkRow('允许给优质视频投币（受每日上限保护）', 'biliPermCoin'),
             checkRow('允许发布 B站动态', 'biliPermDynamic'),
-            grid2(
+            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 } },
               field('每日最多写入次数（评论/赞/动态）', h('input', {
                 style: inputStyle, type: 'number', min: 1, max: 50, value: form.biliWriteDaily,
                 onChange: e => patchForm('biliWriteDaily', e.target.value),
@@ -4642,7 +4642,7 @@ window.__ModuleLoader__.load({
               }))
             ),
             h('div', { style: { marginTop: 10, display: 'flex', gap: 10, alignItems: 'center' } },
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveAllSettings }, '💾 保存 B站设置'),
+              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 B站设置'),
               h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 已写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
             )
           )
