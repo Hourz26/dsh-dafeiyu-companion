@@ -2761,6 +2761,14 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     assert.ok(capturedIdleHint.includes('没话题时的备选乐子') && capturedIdleHint.includes('魂游算不算小众'), 'idle_chat 应附带最近未分享的贴吧乐子作为可选备选话题')
     const afterAct = store.listIdleActivities(5).find(a => a.id === act.id)
     assert.equal(afterAct?.shared_to_owner, 1, '备选贴吧话题在 idle_chat 发出后应标记已消费防重复')
+
+    // 13. 验证贴吧公开连贯上下文：包含近期真实贴吧发言与公开见闻，但严格隔离主人私聊吵醒状态/隐私
+    store.updateLifeState({ current_activity: '睡梦中被主人消息吵醒，迷迷糊糊揉眼睛' })
+    store.createTiebaOutbox({ kind: 'tieba.reply', bar: '大肥鱼', thread_id: '999', body: '哈哈这思考链也太离谱了', status: 'confirmed' })
+    const selfCtx = proactiveMerge._buildTiebaSelfContext('大肥鱼')
+    assert.ok(selfCtx.includes('哈哈这思考链也太离谱了'), '贴吧上下文应带入自己近期真实发过的贴吧发言')
+    assert.ok(selfCtx.includes('魂游算不算小众'), '贴吧上下文应带入近期公开逛吧见闻')
+    assert.ok(!selfCtx.includes('主人') && !selfCtx.includes('吵醒'), '贴吧上下文绝不能泄露主人私聊状态')
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
