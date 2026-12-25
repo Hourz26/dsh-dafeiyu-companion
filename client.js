@@ -2456,6 +2456,10 @@ window.__ModuleLoader__.load({
         biliPermCoin: false,
         biliPermDynamic: false,
         biliPermInbox: false,
+        biliPermDm: false,
+        biliPermDmMonitor: false,
+        biliDmScope: 'allowlist',
+        biliDmAllowedUids: '',
         biliWriteDaily: 10,
         biliCoinDaily: 2,
       });
@@ -2464,6 +2468,8 @@ window.__ModuleLoader__.load({
       const [biliCookieInput, setBiliCookieInput] = React.useState('');
       const [biliTestKw, setBiliTestKw] = React.useState('');
       const [biliLastResult, setBiliLastResult] = React.useState('');
+      const [biliDmUid, setBiliDmUid] = React.useState('');
+      const [biliDmBody, setBiliDmBody] = React.useState('');
 
       React.useEffect(() => {
         if (!biliQr || !biliQr.login_id || !['waiting', 'scanned'].includes(biliQr.status)) return;
@@ -2745,6 +2751,10 @@ window.__ModuleLoader__.load({
             biliPermCoin: s.bilibili?.permissions?.coin === true,
             biliPermDynamic: s.bilibili?.permissions?.dynamic === true,
             biliPermInbox: s.bilibili?.permissions?.inbox_monitor === true,
+            biliPermDm: s.bilibili?.permissions?.direct_message === true,
+            biliPermDmMonitor: s.bilibili?.permissions?.dm_monitor === true,
+            biliDmScope: s.bilibili?.dm_scope || 'allowlist',
+            biliDmAllowedUids: (s.bilibili?.dm_allowed_uids || []).join(', '),
             biliWriteDaily: s.bilibili?.limits?.write_daily ?? 10,
             biliCoinDaily: s.bilibili?.limits?.coin_daily ?? 2,
           });
@@ -2964,6 +2974,8 @@ window.__ModuleLoader__.load({
           scroll_interval_minutes: Math.max(15, Number(form.biliScrollInterval) || 90),
           digest_enabled: form.biliDigestEnabled,
           auto_learn: form.biliAutoLearn,
+          dm_scope: form.biliDmScope || 'allowlist',
+          dm_allowed_uids: String(form.biliDmAllowedUids || '').split(/[,，\s]+/).map(x => x.trim()).filter(x => /^\d+$/.test(x)),
           permissions: {
             comment: form.biliPermComment,
             reply: form.biliPermReply,
@@ -2972,6 +2984,8 @@ window.__ModuleLoader__.load({
             coin: form.biliPermCoin,
             dynamic: form.biliPermDynamic,
             inbox_monitor: form.biliPermInbox,
+            direct_message: form.biliPermDm,
+            dm_monitor: form.biliPermDmMonitor,
           },
           limits: {
             write_daily: Math.max(1, Number(form.biliWriteDaily) || 10),
@@ -4523,7 +4537,14 @@ window.__ModuleLoader__.load({
                 h('button', { style: btnStyle(true), disabled: saving, onClick: () => runBiliScroll(false) }, '📺 立即刷一轮B站'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => runBiliScroll(true) }, '💬 刷站+评论预览(Dry-Run)'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/inbox', {}, '拉取B站回复通知') }, '📬 检查回复/@通知'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/dm/inbox', {}, '拉取B站私信') }, '💌 检查B站私信'),
                 bs.backoff_active && h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/clear-backoff', {}, '清除B站风控退避') }, '🧹 清除风控退避')
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, paddingTop: 8, borderTop: '1px solid ' + theme.border } },
+                h('input', { style: { ...inputStyle, width: 150 }, placeholder: '对方 B站 UID', value: biliDmUid, onChange: e => setBiliDmUid(e.target.value) }),
+                h('input', { style: { ...inputStyle, flex: 1, minWidth: 180 }, placeholder: '测试发一条 B站私信内容…', value: biliDmBody, onChange: e => setBiliDmBody(e.target.value) }),
+                h('button', { style: btnStyle(false), disabled: saving || !biliDmUid.trim() || !biliDmBody.trim(), onClick: () => postApi('/bilibili/dm/send', { recipient_uid: biliDmUid.trim(), body: biliDmBody.trim(), mode: 'dry' }, '私信 Dry-Run 预览') }, '🧪 私信预览'),
+                h('button', { style: btnStyle(true), disabled: saving || !biliDmUid.trim() || !biliDmBody.trim(), onClick: () => postApi('/bilibili/dm/send', { recipient_uid: biliDmUid.trim(), body: biliDmBody.trim(), mode: 'go' }, '发送 B站私信') }, '💌 发送私信')
               ),
               biliLastResult && h('pre', {
                 style: { margin: 0, padding: 10, borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, maxHeight: 260, overflowY: 'auto', whiteSpace: 'pre-wrap' },
@@ -4631,6 +4652,21 @@ window.__ModuleLoader__.load({
             checkRow('允许给喜欢的视频点赞', 'biliPermLike'),
             checkRow('允许给优质视频投币（受每日上限保护）', 'biliPermCoin'),
             checkRow('允许发布 B站动态', 'biliPermDynamic'),
+            checkRow('允许发送 / 回复 B站私信（DM）', 'biliPermDm'),
+            checkRow('允许轮询 B站私信收件箱', 'biliPermDmMonitor'),
+            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginTop: 6 } },
+              field('私信收发范围', h('select', {
+                style: inputStyle, value: form.biliDmScope, onChange: e => patchForm('biliDmScope', e.target.value),
+              },
+                h('option', { value: 'allowlist' }, '仅允许白名单 UID（推荐安全）'),
+                h('option', { value: 'all' }, '全部私信会话')
+              )),
+              field('允许私信的 B站 UID 白名单（逗号分隔）', h('input', {
+                style: inputStyle, value: form.biliDmAllowedUids,
+                onChange: e => patchForm('biliDmAllowedUids', e.target.value),
+                placeholder: '例如：12345678, 87654321',
+              }))
+            ),
             h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 } },
               field('每日最多写入次数（评论/赞/动态）', h('input', {
                 style: inputStyle, type: 'number', min: 1, max: 50, value: form.biliWriteDaily,

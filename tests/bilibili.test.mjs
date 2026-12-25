@@ -173,6 +173,29 @@ test('BilibiliEngine 扫码登录 + 读视频/字幕/热评 + 权限门控 + Dry
     assert.ok(res.digest_path && existsSync(res.digest_path))
     assert.match(readFileSync(res.digest_path, 'utf8'), /DeepSeek 整活实测/)
 
+    // 4. B站私信权限与白名单门控 + 发送验证
+    const dmNoPerm = await bili.sendDm({ recipientUid: '12345', body: '你好呀', mode: 'go' })
+    assert.equal(dmNoPerm.ok, false)
+    assert.match(dmNoPerm.reason, /权限未开启/)
+
+    store.updateSettings({
+      bilibili: {
+        ...store.getSettings().bilibili,
+        enabled: true,
+        dm_scope: 'allowlist',
+        dm_allowed_uids: ['12345'],
+        permissions: { ...store.getSettings().bilibili.permissions, direct_message: true },
+      },
+    })
+    const dmNotInList = await bili.sendDm({ recipientUid: '99999', body: '陌生人你好', mode: 'go' })
+    assert.equal(dmNotInList.ok, false)
+    assert.match(dmNotInList.reason, /白名单/)
+
+    const dmSent = await bili.sendDm({ recipientUid: '12345', body: '主人我来啦', mode: 'go' })
+    assert.equal(dmSent.ok, true)
+    assert.equal(dmSent.status, 'confirmed')
+    assert.ok(calls.some(c => c.url.includes('/web_im/v1/web_im/send_msg') && c.method === 'POST'))
+
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
