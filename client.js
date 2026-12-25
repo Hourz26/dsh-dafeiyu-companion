@@ -94,6 +94,7 @@ window.__ModuleLoader__.load({
       bilibili: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z', 'M9 3l2 2', 'M15 3l-2 2', 'M9 11v2', 'M15 11v2'],
       brain: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
       persona: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
+      proactive: ['M13 2L4 14h7l-1 8 9-12h-7l1-8z'],
       system: ['M3 12h4l2.5-6 5 12 2.5-6H21'],
       search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'],
       refresh: ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'],
@@ -391,12 +392,20 @@ window.__ModuleLoader__.load({
         ],
       },
       {
+        id: 'proactive', icon: 'proactive', label: '主动与调度',
+        subtabs: [
+          { id: 'heartbeat', label: '单轨总控', keywords: '单轨 自主唤醒 心跳 省token 主动 总控 作息画像 决策' },
+          { id: 'qq', label: 'QQ 主动与暖群', keywords: 'QQ 主动 早安 晚安 饭点 纪念日 话头 空闲搭话 暖群 冷场' },
+          { id: 'tieba', label: '贴吧自主与签到', keywords: '贴吧 签到 每日自动签到 巡逛 读帖 互动 间隔 限频' },
+          { id: 'bilibili', label: 'B站刷站与日报', keywords: 'B站 biliscroll 刷站 关键词 日报 字幕 学习 限额' },
+        ],
+      },
+      {
         id: 'qq', icon: 'qq', label: 'QQ 渠道',
         subtabs: [
           { id: 'chat', label: '连接与对话', keywords: 'OneBot QQ 防抖 分段 晚安 戳一戳 撤回 衔接' },
-          { id: 'groups', label: '群聊管理', keywords: '群聊 白名单 空气守卫 LLM 唤醒 旁听 自判 暖群 冷场' },
+          { id: 'groups', label: '群聊管理', keywords: '群聊 白名单 空气守卫 LLM 唤醒 旁听 自判' },
           { id: 'social', label: '社交与动态', keywords: '签名 在线状态 空间 说说 动态 点赞 评论 正在输入' },
-          { id: 'proactive', label: '主动联系', keywords: '主动 联系 早安 饭点 话头 空闲' },
           { id: 'tts', label: '语音合成', keywords: '语音 TTS 说话 音频 GPT-SoVITS 试听 发语音 概率' },
         ],
       },
@@ -2276,6 +2285,7 @@ window.__ModuleLoader__.load({
       const [subMap, setSubMap] = React.useState({
         home: 'overview',
         persona: 'core',
+        proactive: 'heartbeat',
         qq: 'chat',
         tieba: 'config',
         bilibili: 'config',
@@ -3558,24 +3568,9 @@ window.__ModuleLoader__.load({
               ),
               h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存群聊配置')
             ),
-            h('div', { style: cardStyle },
-              h('strong', null, '冷场主动暖群'),
-              h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px', lineHeight: 1.5 } },
-                '白名单群长时间安静无人说话时，大肥鱼会结合当前时段/天气或公开见闻自然冒泡暖场；热闹时不抢话、上次暖群没人理就闭嘴、夜间睡觉时段绝不打扰。'
-              ),
-              checkRow('启用白名单群冷场主动暖群', 'groupWarmEnabled'),
-              h('div', { style: gridCols('1fr 1fr 1fr 1fr') },
-                field('冷场触发 · 分钟', h('input', { style: inputStyle, type: 'number', min: 10, value: form.groupWarmIdleMinutes, onChange: e => patchForm('groupWarmIdleMinutes', e.target.value) })),
-                field('同群冷却 · 分钟', h('input', { style: inputStyle, type: 'number', min: 15, value: form.groupWarmCooldownMinutes, onChange: e => patchForm('groupWarmCooldownMinutes', e.target.value) })),
-                field('每群每日上限', h('input', { style: inputStyle, type: 'number', min: 1, max: 10, value: form.groupWarmDailyLimit, onChange: e => patchForm('groupWarmDailyLimit', e.target.value) })),
-                field('无人接话停说次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.groupWarmMaxUnanswered, onChange: e => patchForm('groupWarmMaxUnanswered', e.target.value) }))
-              ),
-              field('限定暖群群号', h('input', { style: inputStyle, placeholder: '留空 = 全部白名单群', value: form.groupWarmGroups, onChange: e => patchForm('groupWarmGroups', e.target.value) })),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存暖群配置'),
-                h('input', { style: { ...inputStyle, width: 150, flex: 'none' }, placeholder: '指定群号', value: warmTestGroupId, onChange: e => setWarmTestGroupId(e.target.value) }),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/warm-test', { group_id: warmTestGroupId.trim() }, '立即主动暖群测试') }, '🔥 立即暖群测试一次')
-              )
+            h('div', { style: { ...cardStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+              h('div', { style: { fontSize: 12.5, color: theme.sub } }, '💡 白名单群「冷场主动暖群」与「睡前群晚安」已归类至「主动与调度 → QQ 主动与暖群」。'),
+              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'qq') }, '前往配置 →')
             ),
             h('div', { style: cardStyle },
               h('strong', null, '群聊 LLM 锁定开关'),
@@ -3714,54 +3709,6 @@ window.__ModuleLoader__.load({
               ),
               ttsTestInfo && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, ttsTestInfo),
               ttsPreviewUrl && h('audio', { controls: true, autoPlay: true, src: ttsPreviewUrl, style: { width: '100%', marginTop: 10 } })
-            )
-          );
-        }
-
-        if (curSub === 'proactive') {
-          const rh = data?.owner_rhythm || null;
-          return h('div', null,
-            rh && h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-                h('strong', null, '主人作息画像（近 14 天自动学习）'),
-                badge(rh.has_enough_data ? `已采样 ${rh.sample_days} 天 · ${rh.sample_messages} 条` : `样本积累中 (${rh.sample_days} 天)`, rh.has_enough_data ? theme.ok : theme.warn)
-              ),
-              h('div', { style: { ...gridCols('repeat(auto-fit, minmax(150px, 1fr))'), marginTop: 10 } },
-                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯上线 / 早安窗口'), h('strong', null, rh.typical_wake_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.morning_window ? `${rh.morning_window.start_text} ~ ${rh.morning_window.end_text}` : '')),
-                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯睡前 / 晚安窗口'), h('strong', null, rh.typical_sleep_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.goodnight_window ? `${rh.goodnight_window.start_text} ~ ${rh.goodnight_window.end_text}` : '')),
-                h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '活跃高峰小时'), h('strong', null, (rh.peak_hours || []).length ? rh.peak_hours.map(hr => `${String(hr).padStart(2, '0')}点`).join(' · ') : '暂无'))
-              )
-            ),
-            h('div', { style: cardStyle },
-              h('strong', null, '主动联系策略'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
-                checkRow('启用主动联系引擎', 'proactiveEnabled'),
-                checkRow('自适应主人作息时机', 'rhythmAdaptEnabled'),
-                checkRow('单轨自主意识唤醒（省 Token：每次由大肥鱼自己选 QQ/贴吧/B站/休息）', 'unifiedHeartbeatEnabled'),
-                checkRow('早安问候（贴合起床节奏）', 'morningEnabled'),
-                checkRow('私聊睡前主动道晚安', 'goodnightEnabled'),
-                checkRow('白名单活跃群睡前道晚安', 'groupGoodnightEnabled'),
-                checkRow('饭点分享', 'mealEnabled'),
-                checkRow('重要日期与纪念日提醒', 'annivEnabled'),
-                checkRow('未完话头跟进', 'followupEnabled'),
-                checkRow('空闲主动搭话', 'idleChatEnabled'),
-                checkRow('空闲自己逛贴吧学习', 'idleTiebaEnabled'),
-                checkRow('逛吧见闻并入空闲搭话备选话题', 'idleShareToOwner')
-              ),
-              h('div', { style: gridCols('1fr 1fr 1fr') },
-                field('单轨唤醒间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 15, max: 360, value: form.heartbeatIntervalMinutes, onChange: e => patchForm('heartbeatIntervalMinutes', e.target.value) })),
-                field('每日主动上限', h('input', { style: inputStyle, type: 'number', value: form.dailyLimit, onChange: e => patchForm('dailyLimit', e.target.value) })),
-                field('最小间隔 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.minInterval, onChange: e => patchForm('minInterval', e.target.value) })),
-                field('空闲判定 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.idleAfterMinutes, onChange: e => patchForm('idleAfterMinutes', e.target.value) })),
-                field('晚间预留额度（18点前保护）', h('input', { style: inputStyle, type: 'number', min: 0, max: 2, value: form.eveningQuotaReserve, onChange: e => patchForm('eveningQuotaReserve', e.target.value) })),
-                field('连续未回暂停空闲搭话', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.maxUnansweredPrivate, onChange: e => patchForm('maxUnansweredPrivate', e.target.value) }))
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存主动配置'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/heartbeat', {}, '立即自主唤醒一次') }, '🧠 立即自主唤醒一次'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估一次'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '测试群晚安')
-              )
             )
           );
         }
@@ -4155,13 +4102,12 @@ window.__ModuleLoader__.load({
               checkRow('允许收件箱自动接茬回复', 'tiebaPermInbox'),
               checkRow('允许采集吧氛围样本', 'tiebaPermLearn')
             ),
-            h('div', { style: gridCols('1fr 1fr 1fr') },
-              field('轨道 A · 读帖间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 10, max: 240, value: form.tiebaBrowseInterval, onChange: e => patchForm('tiebaBrowseInterval', e.target.value) })),
-              field('轨道 B · 互动间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 5, max: 240, value: form.tiebaInteractInterval, onChange: e => patchForm('tiebaInteractInterval', e.target.value) })),
-              field(`回帖兜底配图概率：${Math.round(Number(form.tiebaImageProb) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.tiebaImageProb, onChange: e => patchForm('tiebaImageProb', Number(e.target.value)), style: { width: '100%', marginTop: 8 } })),
-              field('主动发帖冷却 · 小时', h('input', { style: inputStyle, type: 'number', min: 2, max: 72, value: form.tiebaPostCooldownHours, onChange: e => patchForm('tiebaPostCooldownHours', e.target.value) })),
-              field('每小时写上限', h('input', { style: inputStyle, type: 'number', value: form.tiebaHourlyLimit, onChange: e => patchForm('tiebaHourlyLimit', e.target.value) })),
-              field('写入最小冷却 · 秒', h('input', { style: inputStyle, type: 'number', value: form.tiebaMinInterval, onChange: e => patchForm('tiebaMinInterval', e.target.value) }))
+            h('div', { style: gridCols('1fr') },
+              field(`回帖兜底配图概率：${Math.round(Number(form.tiebaImageProb) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.tiebaImageProb, onChange: e => patchForm('tiebaImageProb', Number(e.target.value)), style: { width: '100%', marginTop: 8 } }))
+            ),
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: theme.soft, marginBottom: 10 } },
+              h('span', { style: { fontSize: 12, color: theme.sub } }, '💡 贴吧主动巡逛频率、每日自动签到与写入限频已归类至「主动与调度 → 贴吧自主与签到」。'),
+              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'tieba') }, '前往配置 →')
             ),
             h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存贴吧配置')
           )
@@ -4630,30 +4576,12 @@ window.__ModuleLoader__.load({
             )
           ),
           h('div', { style: cardStyle },
-            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '⚙️ B站刷站与互动权限（融合 BiliScroll 日报 + 统一学习/记忆）'),
-            checkRow('启用 B站自动刷站总开关', 'biliEnabled'),
-            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 } },
-              field('默认刷站来源', h('select', {
-                style: inputStyle, value: form.biliFeedMode, onChange: e => patchForm('biliFeedMode', e.target.value),
-              },
-                h('option', { value: 'popular' }, '综合热门（免登录可用）'),
-                h('option', { value: 'ranking' }, '全站排行榜（免登录可用）'),
-                h('option', { value: 'recommend' }, '首页个性化推荐（需登录）'),
-                h('option', { value: 'following' }, '关注 UP 主动态（需登录）'),
-                h('option', { value: 'keyword' }, '按兴趣关键词搜索（BiliScroll 模式）')
-              )),
-              field('自动刷站间隔（分钟）', h('input', {
-                style: inputStyle, type: 'number', min: 15, max: 720, value: form.biliScrollInterval,
-                onChange: e => patchForm('biliScrollInterval', e.target.value),
-              }))
+            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '⚙️ B站互动权限与私信身份配置'),
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: theme.soft, marginBottom: 10 } },
+              h('span', { style: { fontSize: 12, color: theme.sub } }, '💡 B站自动刷站开关、推荐/关键词来源、每日日报与写入限额已归类至「主动与调度 → B站刷站与日报」。'),
+              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'bilibili') }, '前往配置 →')
             ),
-            field('兴趣关键词（逗号分隔，用于关键词模式刷站）', h('input', {
-              style: inputStyle, value: form.biliKeywords, onChange: e => patchForm('biliKeywords', e.target.value),
-              placeholder: 'DeepSeek, AI, 整活, 猫meme',
-            })),
-            checkRow('生成每日 B站刷站 Markdown 日报 (workspace/bili-digest/)', 'biliDigestEnabled'),
-            checkRow('从视频字幕与高赞热评提炼新梗/思维进学习引擎 v2', 'biliAutoLearn'),
-            h('div', { style: { fontWeight: 600, margin: '10px 0 6px', fontSize: 13 } }, '互动权限开关（默认全部关闭，按需勾选）'),
+            h('div', { style: { fontWeight: 600, margin: '6px 0 6px', fontSize: 13 } }, '互动权限开关（默认全部关闭，按需勾选）'),
             checkRow('允许在视频下主动发评论', 'biliPermComment'),
             checkRow('允许评论/动态附带抽象梗图或大肥鱼表情包', 'biliPermImageReply'),
             checkRow('允许轮询 B站回复 / @ 通知收件箱', 'biliPermInbox'),
@@ -4681,16 +4609,6 @@ window.__ModuleLoader__.load({
                 placeholder: '例如：12345678, 87654321',
               }))
             ),
-            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 } },
-              field('每日最多写入次数（评论/赞/动态）', h('input', {
-                style: inputStyle, type: 'number', min: 1, max: 50, value: form.biliWriteDaily,
-                onChange: e => patchForm('biliWriteDaily', e.target.value),
-              })),
-              field('每日最多投币数', h('input', {
-                style: inputStyle, type: 'number', min: 0, max: 5, value: form.biliCoinDaily,
-                onChange: e => patchForm('biliCoinDaily', e.target.value),
-              }))
-            ),
             h('div', { style: { marginTop: 10, display: 'flex', gap: 10, alignItems: 'center' } },
               h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 B站设置'),
               h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 已写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
@@ -4699,9 +4617,197 @@ window.__ModuleLoader__.load({
         );
       };
 
+      // ========== 独立模块：主动与调度（按平台归类整齐） ==========
+      const renderProactive = () => {
+        const rh = data?.owner_rhythm || null;
+        const bs = data?.bilibili_status || {};
+        const hbLogs = (data?.idle_activities || []).filter(a => a.kind === 'unified_heartbeat').slice(0, 8);
+
+        if (curSub === 'qq') {
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('strong', null, 'QQ 私聊主动关怀'),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
+                checkRow('自适应主人作息时机', 'rhythmAdaptEnabled'),
+                checkRow('早安问候（贴合起床节奏）', 'morningEnabled'),
+                checkRow('私聊睡前主动道晚安', 'goodnightEnabled'),
+                checkRow('饭点分享', 'mealEnabled'),
+                checkRow('重要日期与纪念日提醒', 'annivEnabled'),
+                checkRow('未完话头跟进', 'followupEnabled'),
+                checkRow('空闲主动搭话', 'idleChatEnabled')
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 6 } },
+                field('每日主动上限', h('input', { style: inputStyle, type: 'number', value: form.dailyLimit, onChange: e => patchForm('dailyLimit', e.target.value) })),
+                field('最小间隔 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.minInterval, onChange: e => patchForm('minInterval', e.target.value) })),
+                field('空闲判定 · 分钟', h('input', { style: inputStyle, type: 'number', value: form.idleAfterMinutes, onChange: e => patchForm('idleAfterMinutes', e.target.value) })),
+                field('晚间预留额度（18点前保护）', h('input', { style: inputStyle, type: 'number', min: 0, max: 2, value: form.eveningQuotaReserve, onChange: e => patchForm('eveningQuotaReserve', e.target.value) })),
+                field('连续未回暂停空闲搭话', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.maxUnansweredPrivate, onChange: e => patchForm('maxUnansweredPrivate', e.target.value) }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 QQ 主动配置'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估私聊主动')
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('strong', null, 'QQ 群聊主动暖群与睡前晚安'),
+              h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px', lineHeight: 1.5 } },
+                '白名单群长时间安静无人说话时自然冒泡暖场；热闹时不抢话、上次暖群没人理就闭嘴、严格隔离私聊隐私。'
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('启用白名单群冷场主动暖群', 'groupWarmEnabled'),
+                checkRow('白名单活跃群睡前道晚安', 'groupGoodnightEnabled')
+              ),
+              h('div', { style: gridCols('1fr 1fr 1fr 1fr') },
+                field('冷场触发 · 分钟', h('input', { style: inputStyle, type: 'number', min: 10, value: form.groupWarmIdleMinutes, onChange: e => patchForm('groupWarmIdleMinutes', e.target.value) })),
+                field('同群冷却 · 分钟', h('input', { style: inputStyle, type: 'number', min: 15, value: form.groupWarmCooldownMinutes, onChange: e => patchForm('groupWarmCooldownMinutes', e.target.value) })),
+                field('每群每日上限', h('input', { style: inputStyle, type: 'number', min: 1, max: 10, value: form.groupWarmDailyLimit, onChange: e => patchForm('groupWarmDailyLimit', e.target.value) })),
+                field('无人接话停说次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.groupWarmMaxUnanswered, onChange: e => patchForm('groupWarmMaxUnanswered', e.target.value) }))
+              ),
+              field('限定暖群群号', h('input', { style: inputStyle, placeholder: '留空 = 全部白名单群', value: form.groupWarmGroups, onChange: e => patchForm('groupWarmGroups', e.target.value) })),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存群主动配置'),
+                h('input', { style: { ...inputStyle, width: 150, flex: 'none' }, placeholder: '指定群号', value: warmTestGroupId, onChange: e => setWarmTestGroupId(e.target.value) }),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/warm-test', { group_id: warmTestGroupId.trim() }, '立即主动暖群测试') }, '🔥 立即暖群测试'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '🌙 测试群晚安')
+              )
+            )
+          );
+        }
+
+        if (curSub === 'tieba') {
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('strong', null, '贴吧自主巡逛、学习与每日自动签到'),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
+                checkRow('启用贴吧渠道（总开关）', 'tiebaEnabled'),
+                checkRow('每日自动签到全部已关注贴吧（0 Token）', 'tiebaPermSign'),
+                checkRow('空闲自己逛贴吧读帖学习（已读帖自动去重）', 'idleTiebaEnabled'),
+                checkRow('逛吧见闻并入 QQ 空闲搭话备选话题', 'idleShareToOwner')
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 8 } },
+                field('主动发帖冷却 · 小时', h('input', { style: inputStyle, type: 'number', min: 2, max: 72, value: form.tiebaPostCooldownHours, onChange: e => patchForm('tiebaPostCooldownHours', e.target.value) })),
+                field('每小时写上限', h('input', { style: inputStyle, type: 'number', value: form.tiebaHourlyLimit, onChange: e => patchForm('tiebaHourlyLimit', e.target.value) })),
+                field('写入最小冷却 · 秒', h('input', { style: inputStyle, type: 'number', value: form.tiebaMinInterval, onChange: e => patchForm('tiebaMinInterval', e.target.value) }))
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, margin: '8px 0 4px' } },
+                form.unifiedHeartbeatEnabled ? '当前为单轨自主模式，以下旧多轨间隔仅在关闭单轨时生效：' : '多轨模式运行间隔：'
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
+                field('轨道 A · 读帖间隔 · 分钟（多轨兼容）', h('input', { style: inputStyle, type: 'number', min: 10, max: 240, value: form.tiebaBrowseInterval, onChange: e => patchForm('tiebaBrowseInterval', e.target.value) })),
+                field('轨道 B · 互动间隔 · 分钟（多轨兼容）', h('input', { style: inputStyle, type: 'number', min: 5, max: 240, value: form.tiebaInteractInterval, onChange: e => patchForm('tiebaInteractInterval', e.target.value) }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存贴吧自主配置'),
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('tieba', 'config') }, '管理白名单与账号 →')
+              )
+            )
+          );
+        }
+
+        if (curSub === 'bilibili') {
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('strong', null, 'B站自主刷站、日报与写入限额'),
+              checkRow('启用 B站渠道与自动刷站总开关', 'biliEnabled'),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
+                field('默认刷站来源', h('select', {
+                  style: inputStyle, value: form.biliFeedMode, onChange: e => patchForm('biliFeedMode', e.target.value),
+                },
+                  h('option', { value: 'popular' }, '综合热门（免登录可用）'),
+                  h('option', { value: 'ranking' }, '全站排行榜（免登录可用）'),
+                  h('option', { value: 'recommend' }, '首页个性化推荐（需登录）'),
+                  h('option', { value: 'following' }, '关注 UP 主动态（需登录）'),
+                  h('option', { value: 'keyword' }, '按兴趣关键词搜索（BiliScroll 模式）')
+                )),
+                field('刷站间隔 · 分钟（多轨兼容）', h('input', {
+                  style: inputStyle, type: 'number', min: 15, max: 720, value: form.biliScrollInterval,
+                  onChange: e => patchForm('biliScrollInterval', e.target.value),
+                }))
+              ),
+              field('兴趣关键词（逗号分隔，用于关键词模式刷站）', h('input', {
+                style: inputStyle, value: form.biliKeywords, onChange: e => patchForm('biliKeywords', e.target.value),
+                placeholder: 'DeepSeek, AI, 整活, 猫meme',
+              })),
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('生成每日 B站刷站 Markdown 日报 (workspace/bili-digest/)', 'biliDigestEnabled'),
+                checkRow('从视频字幕与高赞热评提炼新梗/思维进学习引擎 v2', 'biliAutoLearn')
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
+                field('每日最多写入次数（评论/赞/动态）', h('input', {
+                  style: inputStyle, type: 'number', min: 1, max: 50, value: form.biliWriteDaily,
+                  onChange: e => patchForm('biliWriteDaily', e.target.value),
+                })),
+                field('每日最多投币数', h('input', {
+                  style: inputStyle, type: 'number', min: 0, max: 5, value: form.biliCoinDaily,
+                  onChange: e => patchForm('biliCoinDaily', e.target.value),
+                }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 } },
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 B站自主配置'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/scroll', { test_comment: true, comment_mode: 'dry' }, 'B站自主刷站预览') }, '🎬 立即刷 1 个视频（预览）'),
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('bilibili', 'config') }, '管理登录与互动权限 →'),
+                h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
+              )
+            )
+          );
+        }
+
+        // 默认 sub = heartbeat：总控与单轨自主意识唤醒
+        return h('div', null,
+          rh && h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('strong', null, '主人作息画像（近 14 天自动学习）'),
+              badge(rh.has_enough_data ? `已采样 ${rh.sample_days} 天 · ${rh.sample_messages} 条` : `样本积累中 (${rh.sample_days} 天)`, rh.has_enough_data ? theme.ok : theme.warn)
+            ),
+            h('div', { style: { ...gridCols('repeat(auto-fit, minmax(150px, 1fr))'), marginTop: 10 } },
+              h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯上线 / 早安窗口'), h('strong', null, rh.typical_wake_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.morning_window ? `${rh.morning_window.start_text} ~ ${rh.morning_window.end_text}` : '')),
+              h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '习惯睡前 / 晚安窗口'), h('strong', null, rh.typical_sleep_text || '-'), h('div', { style: { color: theme.sub, fontSize: 11.5 } }, rh.goodnight_window ? `${rh.goodnight_window.start_text} ~ ${rh.goodnight_window.end_text}` : '')),
+              h('div', { style: { fontSize: 12.5 } }, h('div', { style: { color: theme.sub, fontSize: 11.5 } }, '活跃高峰小时'), h('strong', null, (rh.peak_hours || []).length ? rh.peak_hours.map(hr => `${String(hr).padStart(2, '0')}点`).join(' · ') : '暂无'))
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, '🧠 单轨自主意识总控（极省 Token）'),
+            h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 10px', lineHeight: 1.6 } },
+              '开启单轨后，QQ 主动/暖群、贴吧巡逛、B站刷站合并为唯一心跳：每隔设定时间唤醒一次，由大肥鱼结合精力、时间与近期动态自己决定做 1 件事（或摸鱼休息）。贴吧/B站收件箱与每日贴吧签到保持 0 Token 独立轻量监测。'
+            ),
+            h('div', { style: gridCols('1fr 1fr') },
+              checkRow('启用主动引擎总开关', 'proactiveEnabled'),
+              checkRow('启用单轨自主意识唤醒（推荐省 Token）', 'unifiedHeartbeatEnabled')
+            ),
+            h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
+              field('单轨自主唤醒间隔 · 分钟（自动附带 ±12% 抖动）', h('input', {
+                style: inputStyle, type: 'number', min: 15, max: 360,
+                value: form.heartbeatIntervalMinutes,
+                onChange: e => patchForm('heartbeatIntervalMinutes', e.target.value),
+              }))
+            ),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存总控配置'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/heartbeat', {}, '立即自主唤醒一次') }, '🧠 立即自主唤醒一次'),
+              h('button', { style: btnStyle(false), onClick: () => setCurSub('qq') }, 'QQ 主动 →'),
+              h('button', { style: btnStyle(false), onClick: () => setCurSub('tieba') }, '贴吧自主 →'),
+              h('button', { style: btnStyle(false), onClick: () => setCurSub('bilibili') }, 'B站刷站 →')
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('strong', null, '最近单轨自主决策记录'),
+            hbLogs.length
+              ? hbLogs.map((a, idx) => h('div', {
+                  key: a.id || idx,
+                  style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, display: 'flex', justifyContent: 'space-between', gap: 8 },
+                },
+                  h('span', null, a.summary || '-'),
+                  h('span', { style: { color: theme.sub, fontSize: 11.5, whiteSpace: 'nowrap' } }, fmtTime(a.created_at))
+                ))
+              : h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } }, '暂无单轨唤醒决策记录，点上方「立即自主唤醒一次」或等待下次心跳即可看到。')
+          )
+        );
+      };
+
       const renderBody = () => {
         if (mod === 'home') return renderHome();
         if (mod === 'persona') return renderPersona();
+        if (mod === 'proactive') return renderProactive();
         if (mod === 'qq') return renderQq();
         if (mod === 'tieba') return renderTieba();
         if (mod === 'bilibili') return renderBilibili();
