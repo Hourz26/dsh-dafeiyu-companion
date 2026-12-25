@@ -9,6 +9,7 @@ import { PrivateChatPipeline, applyReplacementRules, smartSegmentText, computeSe
 import { ProactiveEngine } from './lib/proactive.mjs'
 import { DshCompanionBridge } from './lib/dsh-bridge.mjs'
 import { TiebaReader } from './lib/tieba-reader.mjs'
+import { BilibiliEngine } from './lib/bilibili-engine.mjs'
 import { StickerEngine } from './lib/sticker-engine.mjs'
 import { MemeEngine } from './lib/meme-engine.mjs'
 import { GengWikiEngine } from './lib/gengwiki-engine.mjs'
@@ -48,6 +49,7 @@ export async function apply(ctx, config = {}) {
   })
   const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true, delegateLearning: true })
   const tieba = new TiebaReader({ store })
+  const bilibili = new BilibiliEngine({ store, logger })
   const stickerEngine = new StickerEngine({ store, logger })
   const memeEngine = new MemeEngine({ store, stickerEngine, logger })
   const lifeSemantic = new LifeSemanticEngine({ store, stickerEngine, logger })
@@ -273,6 +275,7 @@ export async function apply(ctx, config = {}) {
     learningAdapter,
     lifeSemantic,
     tieba,
+    bilibili,
     stickerEngine,
     memeEngine,
     gengWiki,
@@ -305,6 +308,7 @@ export async function apply(ctx, config = {}) {
     memoryAdapter,
     learningAdapter,
     tieba,
+    bilibili,
     stickerEngine,
     memeEngine,
     gengWiki,
@@ -329,6 +333,7 @@ export async function apply(ctx, config = {}) {
     learningAdapter,
     onebot,
     tieba,
+    bilibili,
     stickerEngine,
     memeEngine,
     gengWiki,
@@ -342,7 +347,7 @@ export async function apply(ctx, config = {}) {
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, bilibili, stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})

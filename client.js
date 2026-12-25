@@ -91,6 +91,7 @@ window.__ModuleLoader__.load({
       qq: ['M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.38-4.13-1.06L3 20.5l1.56-5.37A8.5 8.5 0 1 1 21 11.5z'],
       stickers: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M9 10h.01', 'M15 10h.01', 'M9.2 14.8c.75 1 1.72 1.5 2.8 1.5s2.05-.5 2.8-1.5'],
       tieba: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z'],
+      bilibili: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z', 'M9 3l2 2', 'M15 3l-2 2', 'M9 11v2', 'M15 11v2'],
       brain: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
       persona: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
       system: ['M3 12h4l2.5-6 5 12 2.5-6H21'],
@@ -404,6 +405,13 @@ window.__ModuleLoader__.load({
         subtabs: [
           { id: 'config', label: '账号与白名单', keywords: '贴吧 Cookie 白名单 签到 收件箱 带图回帖 轨道 频率' },
           { id: 'test', label: '测试与发帖', keywords: '回帖 发帖 测试 读帖 轻量互动 带图' },
+        ],
+      },
+      {
+        id: 'bilibili', icon: 'bilibili', label: 'B站渠道',
+        subtabs: [
+          { id: 'config', label: '扫码登录与配置', keywords: 'B站 bilibili 扫码 二维码 Cookie 刷站 关键词 权限 评论 点赞 投币 动态' },
+          { id: 'scroll', label: '刷站日报与测试', keywords: 'B站 biliscroll 字幕 日报 测试 评论 足迹 Outbox 收件箱' },
         ],
       },
       {
@@ -2270,6 +2278,7 @@ window.__ModuleLoader__.load({
         persona: 'core',
         qq: 'chat',
         tieba: 'config',
+        bilibili: 'config',
         stickers: 'policy',
         system: 'audit',
       });
@@ -2434,7 +2443,47 @@ window.__ModuleLoader__.load({
         tiebaBrowseInterval: 60,
         tiebaInteractInterval: 30,
         tiebaPostCooldownHours: 12,
+        biliEnabled: false,
+        biliFeedMode: 'popular',
+        biliKeywords: 'DeepSeek, AI, 整活, 猫meme',
+        biliScrollInterval: 90,
+        biliDigestEnabled: true,
+        biliAutoLearn: true,
+        biliPermComment: false,
+        biliPermReply: false,
+        biliPermImageReply: true,
+        biliPermLike: false,
+        biliPermCoin: false,
+        biliPermDynamic: false,
+        biliPermInbox: false,
+        biliWriteDaily: 10,
+        biliCoinDaily: 2,
       });
+
+      const [biliQr, setBiliQr] = React.useState(null);
+      const [biliCookieInput, setBiliCookieInput] = React.useState('');
+      const [biliTestKw, setBiliTestKw] = React.useState('');
+      const [biliLastResult, setBiliLastResult] = React.useState('');
+
+      React.useEffect(() => {
+        if (!biliQr || !biliQr.login_id || !['waiting', 'scanned'].includes(biliQr.status)) return;
+        const timer = setInterval(async () => {
+          try {
+            const res = await fetch(API_BASE + '/bilibili/login/poll', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ login_id: biliQr.login_id }),
+            });
+            const data = await res.json();
+            setBiliQr(prev => prev ? { ...prev, status: data.status || prev.status, message: data.message || '', account: data.account || prev.account } : null);
+            if (data.status === 'confirmed') {
+              setMsg('B站扫码登录成功：' + (data.account?.name || ''));
+              load();
+            }
+          } catch {}
+        }, 2500);
+        return () => clearInterval(timer);
+      }, [biliQr?.login_id, biliQr?.status]);
 
       const [tiebaCookieInput, setTiebaCookieInput] = React.useState('');
       const [tiebaTestBar, setTiebaTestBar] = React.useState('');
@@ -2683,6 +2732,21 @@ window.__ModuleLoader__.load({
             tiebaBrowseInterval: s.tieba?.browse_interval_minutes ?? 60,
             tiebaInteractInterval: s.tieba?.interact_interval_minutes ?? 30,
             tiebaPostCooldownHours: s.tieba?.proactive_post_interval_hours ?? 12,
+            biliEnabled: s.bilibili?.enabled === true,
+            biliFeedMode: s.bilibili?.feed_mode || 'popular',
+            biliKeywords: (s.bilibili?.keywords || ['DeepSeek', 'AI', '整活', '猫meme']).join(', '),
+            biliScrollInterval: s.bilibili?.scroll_interval_minutes ?? 90,
+            biliDigestEnabled: s.bilibili?.digest_enabled !== false,
+            biliAutoLearn: s.bilibili?.auto_learn !== false,
+            biliPermComment: s.bilibili?.permissions?.comment === true,
+            biliPermReply: s.bilibili?.permissions?.reply === true,
+            biliPermImageReply: s.bilibili?.permissions?.image_reply !== false,
+            biliPermLike: s.bilibili?.permissions?.like === true,
+            biliPermCoin: s.bilibili?.permissions?.coin === true,
+            biliPermDynamic: s.bilibili?.permissions?.dynamic === true,
+            biliPermInbox: s.bilibili?.permissions?.inbox_monitor === true,
+            biliWriteDaily: s.bilibili?.limits?.write_daily ?? 10,
+            biliCoinDaily: s.bilibili?.limits?.coin_daily ?? 2,
           });
           const ownerProf = (json.profiles || []).find(p => p.target_qq === s.onebot?.owner_qq) || (json.profiles || [])[0];
           if (ownerProf) {
@@ -2892,6 +2956,27 @@ window.__ModuleLoader__.load({
           browse_interval_minutes: Math.max(10, Number(form.tiebaBrowseInterval) || 60),
           interact_interval_minutes: Math.max(5, Number(form.tiebaInteractInterval) || 30),
           proactive_post_interval_hours: Math.max(2, Number(form.tiebaPostCooldownHours) || 12),
+        },
+        bilibili: {
+          enabled: form.biliEnabled,
+          feed_mode: form.biliFeedMode || 'popular',
+          keywords: String(form.biliKeywords || '').split(/[,，\n]+/).map(x => x.trim()).filter(Boolean),
+          scroll_interval_minutes: Math.max(15, Number(form.biliScrollInterval) || 90),
+          digest_enabled: form.biliDigestEnabled,
+          auto_learn: form.biliAutoLearn,
+          permissions: {
+            comment: form.biliPermComment,
+            reply: form.biliPermReply,
+            image_reply: form.biliPermImageReply,
+            like: form.biliPermLike,
+            coin: form.biliPermCoin,
+            dynamic: form.biliPermDynamic,
+            inbox_monitor: form.biliPermInbox,
+          },
+          limits: {
+            write_daily: Math.max(1, Number(form.biliWriteDaily) || 10),
+            coin_daily: Math.max(0, Number(form.biliCoinDaily) || 2),
+          },
         },
       }, '保存配置');
 
@@ -4385,11 +4470,191 @@ window.__ModuleLoader__.load({
         );
       };
 
+      const renderBilibili = () => {
+        const bs = snap?.bilibili_status || {};
+        const watched = snap?.bilibili_watched || [];
+        const outbox = snap?.bilibili_outbox || [];
+        const startQr = async () => {
+          setSaving(true);
+          try {
+            const res = await fetch(API_BASE + '/bilibili/login/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            const json = await res.json();
+            if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+            setBiliQr(json);
+            setMsg('已生成 B站二维码，请打开手机 B站 App 扫码确认~');
+          } catch (err) {
+            setMsg('生成 B站二维码失败：' + String(err.message || err));
+          } finally { setSaving(false); }
+        };
+        const runBiliScroll = async (testComment) => {
+          setSaving(true);
+          try {
+            const res = await fetch(API_BASE + '/bilibili/scroll', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode: biliTestKw.trim() ? 'keyword' : form.biliFeedMode,
+                keyword: biliTestKw.trim(),
+                test_comment: testComment,
+                comment_mode: 'dry',
+              }),
+            });
+            const json = await res.json();
+            if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+            setBiliLastResult(JSON.stringify(json.result || json, null, 2));
+            setMsg(testComment ? 'B站刷站+评论 Dry-Run 完成！' : 'B站刷站预览完成！');
+            await load();
+          } catch (err) {
+            setMsg('B站刷站测试失败：' + String(err.message || err));
+          } finally { setSaving(false); }
+        };
+
+        if (curSub === 'scroll') {
+          return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
+            h('div', { style: cardStyle },
+              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '📺 BiliScroll 刷站与评论测试（Dry-Run 预览，不真实发评）'),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
+                h('input', {
+                  style: { ...inputStyle, maxWidth: 260 },
+                  placeholder: '可选：指定搜索关键词（留空按默认模式）',
+                  value: biliTestKw,
+                  onChange: e => setBiliTestKw(e.target.value),
+                }),
+                h('button', { style: btnStyle(true), disabled: saving, onClick: () => runBiliScroll(false) }, '📺 立即刷一轮B站'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => runBiliScroll(true) }, '💬 刷站+评论预览(Dry-Run)'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/inbox', {}, '拉取B站回复通知') }, '📬 检查回复/@通知'),
+                bs.backoff_active && h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/clear-backoff', {}, '清除B站风控退避') }, '🧹 清除风控退避')
+              ),
+              biliLastResult && h('pre', {
+                style: { margin: 0, padding: 10, borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, maxHeight: 260, overflowY: 'auto', whiteSpace: 'pre-wrap' },
+              }, biliLastResult)
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, `🗂️ 最近看过的视频与日报足迹 (${watched.length})`),
+              !watched.length
+                ? h('div', { style: { fontSize: 12.5, color: theme.sub } }, '还没有 B站刷站记录，点上方按钮试刷一轮吧~')
+                : watched.map(w => h('div', { key: w.bvid, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+                    h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                      h('a', { href: `https://www.bilibili.com/video/${w.bvid}`, target: '_blank', rel: 'noreferrer', style: { fontWeight: 600, color: theme.accent } }, `《${w.title || w.bvid}》`),
+                      h('span', { style: { color: theme.sub, fontSize: 11.5 } }, `UP: ${w.author || '-'} · ${w.source_mode || ''} · ${w.has_subtitles ? '已读字幕' : '无字幕'}`),
+                      w.worth_sharing ? badge('值得分享') : null
+                    ),
+                    w.summary ? h('div', { style: { marginTop: 4, color: theme.text } }, w.summary) : null
+                  ))
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, `📤 B站发件回执 Outbox (${outbox.length})`),
+              !outbox.length
+                ? h('div', { style: { fontSize: 12.5, color: theme.sub } }, '暂无评论/点赞/投币/动态记录')
+                : outbox.map(o => h('div', { key: o.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                    badge(o.kind), ' ', badge(o.status), ' ',
+                    o.bvid ? h('a', { href: `https://www.bilibili.com/video/${o.bvid}`, target: '_blank', rel: 'noreferrer', style: { color: theme.accent } }, o.bvid) : null,
+                    ' ', h('span', null, o.body || o.title),
+                    o.error ? h('div', { style: { color: theme.danger, fontSize: 11.5 } }, o.error) : null
+                  ))
+            )
+          );
+        }
+
+        return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+              h('div', { style: { fontWeight: 600 } }, '🔐 B站账号登录（推荐手机 App 扫码）'),
+              h('div', { style: { fontSize: 12, color: bs.logged_in ? theme.ok : theme.sub } },
+                bs.logged_in
+                  ? `已登录：${bs.account?.name || ''} (UID ${bs.account?.mid || ''} · Lv.${bs.account?.level || 0} · 硬币 ${bs.account?.coins ?? '-'})`
+                  : '未登录（访客模式也可刷热门/排行榜/搜索，登录可刷个人推荐/AI字幕/评论互动）'
+              )
+            ),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: startQr }, '📱 手机 B站扫码登录'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/verify', {}, '校验B站登录态') }, '✅ 核验登录'),
+              bs.configured && h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/logout', {}, '退出B站登录') }, '🚪 退出登录')
+            ),
+            biliQr && biliQr.status !== 'confirmed' && h('div', { style: { padding: 12, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, marginBottom: 10, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' } },
+              biliQr.qr_data_url
+                ? h('img', { src: biliQr.qr_data_url, alt: 'Bilibili QR', style: { width: 164, height: 164, borderRadius: 8, background: '#fff', padding: 4 } })
+                : h('div', { style: { fontSize: 12, wordBreak: 'break-all' } }, biliQr.qr_url),
+              h('div', { style: { fontSize: 12.5, lineHeight: 1.7 } },
+                h('div', { style: { fontWeight: 600 } }, biliQr.status === 'scanned' ? '✅ 已扫码，请在手机上点确认' : (biliQr.status === 'expired' ? '⏰ 二维码已过期' : '📷 请打开手机 B站 App 扫一扫')),
+                h('div', { style: { color: theme.sub } }, biliQr.message || '每 2.5 秒自动检测扫码状态…'),
+                h('button', { style: { ...btnStyle(false), marginTop: 6 }, onClick: () => { setBiliQr(null); fetch(API_BASE + '/bilibili/login/cancel', { method: 'POST' }).catch(() => {}); } }, '取消扫码')
+              )
+            ),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+              h('input', {
+                style: { ...inputStyle, flex: 1, minWidth: 220 },
+                type: 'password',
+                placeholder: '备用：手动粘贴 Cookie（需含 SESSDATA=...; bili_jct=...）',
+                value: biliCookieInput,
+                onChange: e => setBiliCookieInput(e.target.value),
+              }),
+              h('button', {
+                style: btnStyle(false),
+                disabled: saving || !biliCookieInput.trim(),
+                onClick: async () => {
+                  await postApi('/bilibili/cookie', { cookie: biliCookieInput.trim() }, '保存B站Cookie');
+                  setBiliCookieInput('');
+                },
+              }, '保存 Cookie')
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '⚙️ B站刷站与互动权限（融合 BiliScroll 日报 + 统一学习/记忆）'),
+            checkRow('启用 B站自动刷站总开关', 'biliEnabled'),
+            grid2(
+              field('默认刷站来源', h('select', {
+                style: inputStyle, value: form.biliFeedMode, onChange: e => patchForm('biliFeedMode', e.target.value),
+              },
+                h('option', { value: 'popular' }, '综合热门（免登录可用）'),
+                h('option', { value: 'ranking' }, '全站排行榜（免登录可用）'),
+                h('option', { value: 'recommend' }, '首页个性化推荐（需登录）'),
+                h('option', { value: 'following' }, '关注 UP 主动态（需登录）'),
+                h('option', { value: 'keyword' }, '按兴趣关键词搜索（BiliScroll 模式）')
+              )),
+              field('自动刷站间隔（分钟）', h('input', {
+                style: inputStyle, type: 'number', min: 15, max: 720, value: form.biliScrollInterval,
+                onChange: e => patchForm('biliScrollInterval', e.target.value),
+              }))
+            ),
+            field('兴趣关键词（逗号分隔，用于关键词模式刷站）', h('input', {
+              style: inputStyle, value: form.biliKeywords, onChange: e => patchForm('biliKeywords', e.target.value),
+              placeholder: 'DeepSeek, AI, 整活, 猫meme',
+            })),
+            checkRow('生成每日 B站刷站 Markdown 日报 (workspace/bili-digest/)', 'biliDigestEnabled'),
+            checkRow('从视频字幕与高赞热评提炼新梗/思维进学习引擎 v2', 'biliAutoLearn'),
+            h('div', { style: { fontWeight: 600, margin: '10px 0 6px', fontSize: 13 } }, '互动权限开关（默认全部关闭，按需勾选）'),
+            checkRow('允许在视频下主动发评论', 'biliPermComment'),
+            checkRow('允许评论/动态附带抽象梗图或大肥鱼表情包', 'biliPermImageReply'),
+            checkRow('允许轮询 B站回复 / @ 通知收件箱', 'biliPermInbox'),
+            checkRow('允许自动回复收件箱里的评论 / @ 通知', 'biliPermReply'),
+            checkRow('允许给喜欢的视频点赞', 'biliPermLike'),
+            checkRow('允许给优质视频投币（受每日上限保护）', 'biliPermCoin'),
+            checkRow('允许发布 B站动态', 'biliPermDynamic'),
+            grid2(
+              field('每日最多写入次数（评论/赞/动态）', h('input', {
+                style: inputStyle, type: 'number', min: 1, max: 50, value: form.biliWriteDaily,
+                onChange: e => patchForm('biliWriteDaily', e.target.value),
+              })),
+              field('每日最多投币数', h('input', {
+                style: inputStyle, type: 'number', min: 0, max: 5, value: form.biliCoinDaily,
+                onChange: e => patchForm('biliCoinDaily', e.target.value),
+              }))
+            ),
+            h('div', { style: { marginTop: 10, display: 'flex', gap: 10, alignItems: 'center' } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: saveAllSettings }, '💾 保存 B站设置'),
+              h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 已写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
+            )
+          )
+        );
+      };
+
       const renderBody = () => {
         if (mod === 'home') return renderHome();
         if (mod === 'persona') return renderPersona();
         if (mod === 'qq') return renderQq();
         if (mod === 'tieba') return renderTieba();
+        if (mod === 'bilibili') return renderBilibili();
         if (mod === 'stickers') return renderStickers();
         return renderSystem();
       };
