@@ -2809,6 +2809,97 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const fallbackCtx = await proactiveTiebaFallback._buildTiebaSelfContext('大肥鱼', '番茄蛋汤 思考链')
     assert.ok(fallbackCtx.includes('番茄多放俩才够味'), '无 v5 时应降级召回旧库 kind=tieba 长期记忆')
     assert.equal(fallbackCtx.split('哈哈这思考链也太离谱了').length - 1, 1, '降级模式下短期发言与旧库贴吧记忆重复时应自动去重')
+
+    // 14. 验证 v5 升级：增量衰减防复利早衰 + 清晰/模糊分层 + 一体化跨会话与群聊按QQ号隔离召回 + 核心记忆/纪念日提炼
+    const { createCompanionMemoryAdapter } = await import('../lib/memory-engine/adapter-companion.mjs')
+    const { buildPromptBlock } = await import('../lib/memory-engine/retriever.mjs')
+    const blockTier = buildPromptBlock(
+      [{ content: '名字：二六型大肥鱼' }],
+      [
+        { content: '清晰的近期记忆', strength: 0.9, isLocked: false },
+        { content: '很久以前快淡忘的旧印象', strength: 0.3, isLocked: false },
+      ]
+    )
+    assert.ok(blockTier.includes('[相关长期记忆]') && blockTier.includes('清晰的近期记忆'))
+    assert.ok(blockTier.includes('[隐约的旧印象]') && blockTier.includes('很久以前快淡忘的旧印象'))
+
+    const coreSynced = []
+    const datesSynced = []
+    const v5TestDb = join(dir, 'v5-upgrade.sqlite')
+    const v5Up = createCompanionMemoryAdapter({
+      dbPath: v5TestDb,
+      enableTimers: false,
+      embedder: async () => null,
+      summarizer: async () => ({
+        memories: [{ content: '主人说自己对花生严重过敏，点外卖时一定要避开花生酱。', memoryType: 'profile', importance: 0.9 }],
+        relations: [],
+        core_updates: [
+          { category: 'owner_preference', label: '花生过敏', content: '主人对花生严重过敏，绝不能吃花生制品', confidence: 0.95 },
+          { category: 'life_fact', label: '贴吧发帖', content: '刚才在图拉丁吧回了个贴', confidence: 0.95 }, // 应被严格门控拦截
+        ],
+        important_dates: [{ title: '主人破壳日', month: 8, day: 18, kind: 'birthday', source_quote: '我8月18号过生日' }],
+      }),
+      onCoreUpdate: async (c) => coreSynced.push(c),
+      onImportantDate: async (d) => datesSynced.push(d),
+    })
+    try {
+      v5Up.afterReply({
+        personaId: 'default',
+        channel: 'qq',
+        sessionId: 'dafeiyu-qq-private-3351763568',
+        userId: '3351763568',
+        mergedUserText: '我8月18号过生日，对了我是花生过敏体质',
+        assistantReply: '记牢啦！',
+      })
+      const sumRes = await v5Up.engine.summarizeNow({ personaId: 'default', sessionId: 'dafeiyu-qq-private-3351763568' })
+      assert.equal(sumRes.coreUpdates, 1, '应通过严格门控写入 1 条合法核心记忆并拦截贴吧噪声')
+      assert.equal(sumRes.importantDates, 1, '应提炼 1 条重要纪念日')
+      assert.equal(coreSynced[0]?.label, '花生过敏')
+      assert.equal(datesSynced[0]?.month, 8)
+
+      // 群聊按 QQ 号隔离召回 + 贴吧跨会话一体召回
+      await v5Up.engine.upsertMemory({
+        layer: 'dynamic', memoryType: 'fact', personaId: 'default', channel: 'qq',
+        sessionId: 'dafeiyu-qq-group-999', userId: 'qq:111', content: '群友小明最爱喝冰美式咖啡', importance: 0.9,
+      })
+      await v5Up.engine.upsertMemory({
+        layer: 'dynamic', memoryType: 'fact', personaId: 'default', channel: 'qq',
+        sessionId: 'dafeiyu-qq-group-999', userId: 'qq:222', content: '群友小红最爱喝冰美式拿铁', importance: 0.9,
+      })
+      await v5Up.engine.upsertMemory({
+        layer: 'dynamic', memoryType: 'episode', personaId: 'default', channel: 'tieba',
+        sessionId: 'tieba:public', userId: null, content: '在大肥鱼吧聊过冰美式提神', importance: 0.85,
+      })
+      const recA = await v5Up.beforeReply({
+        personaId: 'default', channel: 'qq', sessionId: 'dafeiyu-qq-group-999',
+        userId: '111', mergedUserText: '冰美式', extraSessionIds: ['tieba:public'], groupUserIsolation: true,
+      })
+      const txtA = recA.recalled.map(m => m.content).join('\n')
+      assert.ok(txtA.includes('群友小明'), '群聊按 QQ 号召回应命中发言者本人的记忆')
+      assert.ok(txtA.includes('大肥鱼吧'), '群聊可共享贴吧公开记忆保持一体')
+      assert.ok(!txtA.includes('群友小红'), '群聊按 QQ 号召回不应混入其他群友的专属记忆')
+
+      // 贴吧跨读 QQ 私聊记忆
+      const recTieba = await v5Up.beforeReply({
+        personaId: 'default', channel: 'tieba', sessionId: 'tieba:public',
+        userId: '', mergedUserText: '花生过敏', extraSessionIds: ['dafeiyu-qq-private-3351763568'],
+      })
+      assert.ok(recTieba.recalled.some(m => m.content.includes('花生')), '贴吧应能跨会话召回 QQ 记忆保持一体')
+
+      // 增量衰减防复利早衰：连续 5 天每天跑 1 次维护，结果应接近单次 5 天衰减，而非指数平方暴跌
+      const baseNow = Date.now()
+      const mDec = await v5Up.engine.upsertMemory({
+        layer: 'dynamic', memoryType: 'fact', personaId: 'default', channel: 'qq',
+        sessionId: 'decay-test', content: '衰减稳定性测试条目', importance: 1.0,
+      })
+      for (let d = 1; d <= 5; d++) {
+        await v5Up.engine.runMaintenance({ now: baseNow + d * 86400000 })
+      }
+      const after5d = v5Up.engine.listMemories({ personaId: 'default', sessionId: 'decay-test', limit: 5 }).items.find(x => x.id === mDec.id)
+      assert.ok(after5d && after5d.strength > 0.85, `半衰期 60 天的记忆连续 5 次每日维护后强度应 >0.85，实际=${after5d?.strength}`)
+    } finally {
+      await v5Up.close()
+    }
   } finally {
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })

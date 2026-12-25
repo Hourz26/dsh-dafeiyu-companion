@@ -153,6 +153,15 @@ export async function apply(ctx, config = {}) {
       const oq = String(store.getSettings()?.onebot?.owner_qq || '').trim()
       return oq ? [oq] : []
     },
+    onCoreUpdate: async ({ label, content }) => {
+      const oq = String(store.getSettings()?.onebot?.owner_qq || '').trim()
+      if (label && content) store.upsertCoreMemory({ target_qq: oq, label, content })
+    },
+    onImportantDate: async ({ title, month, day, kind, sourceQuote }) => {
+      if (title && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        store.upsertImportantDate({ title, month, day, kind: kind || 'interaction', note: sourceQuote || '' })
+      }
+    },
     config: {
       enabled: initSettings.memory?.enabled !== false,
       scopeMode: 'session',
@@ -175,6 +184,7 @@ export async function apply(ctx, config = {}) {
     logger,
     enableTimers: true,
   })
+  life.memoryAdapter = memoryAdapter
   memoryEngine.onCoreMemoryUpsert = async ({ target_qq, item }) => {
     if (!item?.label || !item?.content) return
     await memoryAdapter.syncCoreMemory({
