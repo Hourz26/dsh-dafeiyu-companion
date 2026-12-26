@@ -4603,12 +4603,39 @@ window.__ModuleLoader__.load({
                   title: p.kind || '主动联系',
                   detail: p.result_text || p.prompt_hint || p.reason || '',
                 })),
-                ...(data?.idle_activities || []).map(a => ({
-                  id: 'idle-' + a.id, channel: 'tieba', color: theme.ok, tag: '逛吧见闻',
-                  status: a.kind || 'browse', at: a.created_at || 0,
-                  title: a.bar ? `${a.bar}吧` : '贴吧见闻',
-                  detail: a.summary || '',
-                })),
+                ...(data?.idle_activities || []).map(a => {
+                  const k = String(a.kind || '');
+                  if (k === 'bilibili_scroll' || k.startsWith('bilibili_')) {
+                    return {
+                      id: 'idle-' + a.id, channel: 'bilibili', color: '#ec4899', tag: 'B站刷站',
+                      status: k, at: a.created_at || 0,
+                      title: 'B站见闻',
+                      detail: a.summary || '',
+                    };
+                  }
+                  if (k === 'unified_heartbeat') {
+                    return {
+                      id: 'idle-' + a.id, channel: 'system', color: theme.accent, tag: '单轨决策',
+                      status: k, at: a.created_at || 0,
+                      title: '自主唤醒',
+                      detail: a.summary || '',
+                    };
+                  }
+                  if (k === 'tieba_sign') {
+                    return {
+                      id: 'idle-' + a.id, channel: 'tieba', color: theme.ok, tag: '贴吧签到',
+                      status: k, at: a.created_at || 0,
+                      title: '每日签到',
+                      detail: a.summary || '',
+                    };
+                  }
+                  return {
+                    id: 'idle-' + a.id, channel: 'tieba', color: theme.ok, tag: '逛吧见闻',
+                    status: k || 'browse', at: a.created_at || 0,
+                    title: a.bar ? `${a.bar}吧` : '贴吧见闻',
+                    detail: a.summary || '',
+                  };
+                }),
                 ...(data?.tieba_outbox || []).map(o => ({
                   id: 'tb-' + o.id, channel: 'tieba', color: theme.ok, tag: '贴吧互动',
                   status: o.status, at: o.created_at || 0,
@@ -5633,7 +5660,7 @@ window.__ModuleLoader__.load({
           const qqProactive = (data?.proactive || []).slice(0, 15);
           const qqRecalls = (data?.recalls || []).slice(0, 15);
           const tbOutbox = (data?.tieba_outbox || []).slice(0, 15);
-          const tbIdle = (data?.idle_activities || []).slice(0, 15);
+          const tbIdle = (data?.idle_activities || []).filter(a => String(a.kind || '').startsWith('tieba_') || (!String(a.kind || '').startsWith('bilibili_') && a.kind !== 'unified_heartbeat')).slice(0, 15);
 
           return h('div', null,
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 } },
