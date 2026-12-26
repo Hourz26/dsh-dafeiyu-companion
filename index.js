@@ -22,6 +22,11 @@ import { PhoneSubAgent } from './lib/phone-subagent.mjs'
 import { installAdminApi } from './lib/admin-api.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
+import { createHostJsonSummarizer } from './lib/host-model-router.mjs'
+import { createPeopleAligner } from './lib/people-align.mjs'
+import { createRelayEngine, createExplorationEngine, createGrowthTracker, createBookshelfEngine } from './lib/companion-life-plus.mjs'
+import { createStickerBatchAnnotator } from './lib/media-docs-plus.mjs'
+import { createAntiBrainwashGate, createHabitNotebook } from './lib/soul-habits-plus.mjs'
 
 export const name = 'dafeiyu-companion'
 export const inject = ['systemPrompt', 'tools', 'agents', 'sessions', 'agentDefaultModel', 'sessionPersistence', 'attachments', 'llm']
@@ -63,6 +68,14 @@ export async function apply(ctx, config = {}) {
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
   const vdisplayManager = new VirtualDisplayManager({ store, logger })
+  const peopleAligner = createPeopleAligner({ store, requireApproval: true })
+  const relayEngine = createRelayEngine({ store })
+  const exploration = createExplorationEngine({ store })
+  const growthTracker = createGrowthTracker({ store })
+  const bookshelf = createBookshelfEngine({ store })
+  const antiBrainwashGate = createAntiBrainwashGate({ store })
+  const habitNotebook = createHabitNotebook({ store })
+  const stickerAnnotator = createStickerBatchAnnotator({ store, stickerEngine, logger })
   const phoneSubAgent = new PhoneSubAgent({
     store,
     phoneController,
@@ -153,8 +166,14 @@ export async function apply(ctx, config = {}) {
   const sumBase = String(initSettings.memory?.summary_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
   const sumKey = String(initSettings.memory?.summary_api_key || 'workbuddy-local')
   const sumModel = String(initSettings.memory?.summary_model || 'hy4flash')
+  const hostMemorySummarizer = createHostJsonSummarizer({
+    role: 'memory_summary',
+    getBridge: () => bridge,
+    getSettings: () => store.getSettings(),
+  })
   const memoryAdapter = createCompanionMemoryAdapter({
     dbPath: join(dataDir, 'memory-engine.sqlite'),
+    hostChatJson: hostMemorySummarizer,
     getOwnerIds: () => {
       const oq = String(store.getSettings()?.onebot?.owner_qq || '').trim()
       return oq ? [oq] : []
@@ -220,10 +239,20 @@ export async function apply(ctx, config = {}) {
     logger.warn?.('[大肥鱼陪伴] 旧核心记忆迁移跳过:', err?.message || err)
   }
 
+  const hostLearningSummarizer = createHostJsonSummarizer({
+    role: 'learning_summary',
+    getBridge: () => bridge,
+    getSettings: () => store.getSettings(),
+  })
   const learningAdapter = createCompanionLearningAdapter({
     dbPath: join(dataDir, 'learning-engine.sqlite'),
+    hostChatJson: hostLearningSummarizer,
+    antiBrainwashGate,
     config: {
       enabled: true,
+      antiBrainwashEnabled: initSettings.learning?.anti_brainwash_enabled !== false,
+      antiBrainwashMinOccurrences: Number(initSettings.learning?.anti_brainwash_min_occurrences ?? 3),
+      antiBrainwashMinDays: Number(initSettings.learning?.anti_brainwash_min_days ?? 30),
       embeddingProvider: {
         baseUrl: embBase,
         apiKey: embKey,
@@ -284,6 +313,12 @@ export async function apply(ctx, config = {}) {
     phoneController,
     phoneSubAgent,
     vdisplayManager,
+    peopleAligner,
+    relayEngine,
+    exploration,
+    growthTracker,
+    bookshelf,
+    habitNotebook,
     onebot,
     onManualStickerSent: (type, id) => pipeline?.noteManualStickerSent?.(type, id),
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
@@ -338,16 +373,20 @@ export async function apply(ctx, config = {}) {
     memeEngine,
     gengWiki,
     ttsEngine,
+    phoneSubAgent,
+    relayEngine,
+    growthTracker,
     llmCall,
     sendToModel,
     sendGroupToModel,
     proactive,
     onAutoMediaSent: info => bridge.noteAutoMediaSent(info),
+    consumeMediaArchiveText: sid => bridge.consumeLastMediaArchiveText(sid),
     logger,
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, bilibili, stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, onebot, proactive, bridge })
+  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, bilibili, stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, peopleAligner, relayEngine, exploration, growthTracker, bookshelf, antiBrainwashGate, habitNotebook, stickerAnnotator, onebot, proactive, bridge })
 
   // 启动后台服务（生活状态定时推进、今日节目单、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
