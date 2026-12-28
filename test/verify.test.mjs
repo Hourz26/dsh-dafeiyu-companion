@@ -213,6 +213,8 @@ test('DSH bridge scope isolation & admin API snapshot', async () => {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'qq_social 平时不挂载防稀释')
       } else if (t.def.name === 'dafeiyu_phone' || t.def.name === 'dafeiyu_phone_task') {
         assert.equal(t.opts.when({ agent: ourAgent }), false, 'phone/phone_task 未启用且没有控制器时默认不挂载')
+      } else if (t.def.name === 'dafeiyu_emoji_react') {
+        assert.equal(t.opts.when({ agent: ourAgent }), false, 'emoji_react 仅群聊挂载防私聊稀释')
       } else {
         assert.equal(t.opts.when({ agent: ourAgent }), true)
       }
@@ -1438,8 +1440,10 @@ test('Local TTS engine, dafeiyu_voice tool & auto-voice probability pipeline', a
     assert.ok(!cleaned.includes('‹split›'))
     assert.ok(cleaned.includes('主人晚上好呀'))
 
-    // 2. 构造合法 RIFF WAV 假响应验证 TtsEngine
-    const fakeWav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(64040, 1)])
+    // 2. 构造合法 RIFF WAV 假响应验证 TtsEngine（写入可听样本值通过静音检测）
+    const fakePcm = Buffer.alloc(64040)
+    for (let i = 40; i < fakePcm.length; i += 2) fakePcm.writeInt16LE(i % 4 === 0 ? 4000 : -4000, i)
+    const fakeWav = Buffer.concat([Buffer.from('RIFF'), fakePcm])
     let synthCalls = 0
     const ttsEngine = new TtsEngine({
       store,
@@ -2759,7 +2763,7 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const mergeRes = await proactiveMerge.evaluateOnce({ manual: false })
     assert.equal(mergeRes.sent, true)
     assert.equal(mergeRes.kind, 'idle_chat')
-    assert.ok(capturedIdleHint.includes('没话题时的备选乐子') && capturedIdleHint.includes('魂游算不算小众'), 'idle_chat 应附带最近未分享的贴吧乐子作为可选备选话题')
+    assert.ok((capturedIdleHint.includes('优先分享给主人的新鲜乐子') || capturedIdleHint.includes('没话题时的备选乐子')) && capturedIdleHint.includes('魂游算不算小众'), 'idle_chat 应附带最近未分享的贴吧乐子作为优先/备选分享话题')
     const afterAct = store.listIdleActivities(5).find(a => a.id === act.id)
     assert.equal(afterAct?.shared_to_owner, 1, '备选贴吧话题在 idle_chat 发出后应标记已消费防重复')
 
