@@ -50,6 +50,6 @@
     "react": { "optional": true }
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs tests/learning-engine.full.test.mjs tests/phone-subagent.test.mjs tests/surfcore-upgrades.test.mjs tests/wechat-channel.test.mjs && node tests/memory-engine.full.test.mjs"
+    "test": "node --test test/*.test.mjs tests/bilibili.test.mjs tests/group-angelheart.test.mjs tests/learning-engine.full.test.mjs tests/life-semantic.test.mjs tests/phase0-bugfixes.test.mjs tests/phone-subagent.test.mjs tests/profile-manager.test.mjs tests/qq-card-file.test.mjs tests/surfcore-upgrades.test.mjs tests/tavern-persona.test.mjs tests/wechat-channel.test.mjs && node tests/memory-engine.full.test.mjs"
   }
 }
