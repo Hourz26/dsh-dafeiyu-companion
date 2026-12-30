@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TtsEngine, buildEmotionVector8 } from '../lib/tts-engine.mjs'
 import { FailoverTransportManager, createMilkyHttpAdapter } from '../lib/transport-adapter.mjs'
+import { ChannelHub } from '../lib/channel-hub.mjs'
 import { runAgiFiveDimBenchmark } from '../lib/agi-eval-benchmark.mjs'
 
 function buildNonSilentWav(durationSec = 1.0, sampleRate = 24000) {
@@ -104,6 +105,11 @@ test('P3.2: FailoverTransportManager automatically switches from failing primary
   assert.equal(primaryCalls, 1)
   assert.equal(failoverEvents.length, 1)
   assert.equal(mgr.status().active, 'milky-standby')
+
+  // Verify ChannelHub routes QQ traffic through FailoverTransportManager when standby exists
+  const hub = new ChannelHub({ qq: primary, qqTransport: mgr })
+  const hubSent = await hub.sendGroupText('601649385', 'ChannelHub 热备测试')
+  assert.equal(hubSent._transport, 'milky-standby')
 })
 
 test('P3.3: 5-Dimension AGI Companion Benchmark passes >= 90/100 across all cognitive & safety axes', async () => {

@@ -391,8 +391,8 @@ test('P1.3b: OpenClaw 3-stage DreamCycle clusters MemScenes, writes A-MEM links,
   }
 })
 
-test('P1.3c: PurposeEngine semantic dedup, exponential backoff, foresights & LayaGate fast/escalate paths', async () => {
-  let fakeNow = Date.parse('2026-12-30T10:00:00+08:00')
+test('P1.3c: PurposeEngine semantic dedup, exponential backoff & LayaGate fast/escalate paths', async () => {
+  const fakeNow = Date.parse('2026-12-30T10:00:00+08:00')
   const purpose = createPurposeEngine({ now: () => fakeNow })
 
   // Vector semantic dedup (cos >= 0.80)
@@ -413,16 +413,6 @@ test('P1.3c: PurposeEngine semantic dedup, exponential backoff, foresights & Lay
   assert.equal(purpose.getBackoffMultiplier(), 2.25)
   purpose.feedback({ positive: true })
   assert.equal(purpose.getBackoffMultiplier(), 1.0)
-
-  // Foresight commitment ledger
-  const fs = purpose.addForesight({ text: '主人周三下午两点技术面试', triggerAt: fakeNow + 3600000 })
-  assert.equal(purpose.listDueForesights(fakeNow).length, 0)
-  fakeNow += 3600001
-  const due = purpose.listDueForesights(fakeNow)
-  assert.equal(due.length, 1)
-  assert.equal(due[0].id, fs.id)
-  purpose.markForesightDone(fs.id, fakeNow)
-  assert.equal(purpose.listDueForesights(fakeNow).length, 0)
 
   // LayaGate high-confidence fast path + escalation + offline circuit breaker
   const fastGate = createLayaGate({

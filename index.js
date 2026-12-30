@@ -230,6 +230,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
   })
   life.memoryAdapter = memoryAdapter
   tieba.memoryAdapter = memoryAdapter
+  phoneSubAgent.memoryAdapter = memoryAdapter
   memoryEngine.onCoreMemoryUpsert = async ({ target_qq, item }) => {
     if (!item?.label || !item?.content) return
     await memoryAdapter.syncCoreMemory({
@@ -518,7 +519,8 @@ export async function apply(ctx, config = {}) {
   }
   const vdisplayManager = new VirtualDisplayManager({ store: transportStoreProxy, logger })
   const wechat = new WeChatVDisplayChannel({ store: transportStoreProxy, vdisplayManager, logger })
-  const channelHub = new ChannelHub({ qq: onebot, wechat })
+  syncStandbyTransport()
+  const channelHub = new ChannelHub({ qq: onebot, wechat, qqTransport: transportManager })
   const sharedTransports = { onebot, wechat, vdisplayManager, channelHub, transportManager, syncStandbyTransport }
 
   async function reconcileRuntimes() {
