@@ -328,7 +328,7 @@ test('Phase B: 3-axis emotion state decays by half-life, stays 0-char when neutr
 
   emo.observeEvent({ text: '明天上午有个重要面试好紧张', isOwner: true })
   assert.ok(emo.snapshot().unfinished >= 0.4)
-  assert.ok(emo.buildPromptLine().includes('心里还记挂着'))
+  assert.ok(emo.buildPromptLine().includes('心里还挂着'))
   assert.ok(emo.scoreMemoryBonus({ memoryType: 'plan', content: '明天上午面试' }) > 0)
 
   t += 48 * 3600000
@@ -511,7 +511,7 @@ test('Tier 1A: bubble comma strip, passive/proactive cadence, redaction, delimit
   cadence.record('s1', '你今天吃午饭了吗？')
   assert.equal(cadence.buildHint('s1'), '', 'single turn should not warn')
   cadence.record('s1', '那晚上打算吃什么呀？')
-  assert.ok(cadence.buildHint('s1').includes('问号反问'))
+  assert.ok(cadence.buildHint('s1').includes('别再丢问号'))
 
   // P14 proactive cadence
   const proHint = analyzeProactiveCadence(['今天上班累不累呀？', '午饭吃了什么呀？', '下午摸鱼了吗？'])

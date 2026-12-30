@@ -93,7 +93,10 @@ window.__ModuleLoader__.load({
       tieba: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z'],
       bilibili: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z', 'M9 3l2 2', 'M15 3l-2 2', 'M9 11v2', 'M15 11v2'],
       brain: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
-      persona: ['M9.5 4.5a3.5 3.5 0 0 0-3.5 3.5c0 .7.2 1.35.55 1.9A3.5 3.5 0 0 0 6 16.5 3.5 3.5 0 0 0 9.5 20h1V4.5h-1z', 'M14.5 4.5a3.5 3.5 0 0 1 3.5 3.5c0 .7-.2 1.35-.55 1.9a3.5 3.5 0 0 1 .55 6.6A3.5 3.5 0 0 1 14.5 20h-1V4.5h1z'],
+      persona: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M5 20a7 7 0 0 1 14 0'],
+      memory: ['M4 7c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3z', 'M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3', 'M4 7v10c0 1.66 3.58 3 8 3s8-1.34 8-3V7'],
+      community: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M3.6 9h16.8', 'M3.6 15h16.8', 'M12 3a13.5 13.5 0 0 1 0 18', 'M12 3a13.5 13.5 0 0 0 0 18'],
+      devices: ['M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M11 17h2'],
       proactive: ['M13 2L4 14h7l-1 8 9-12h-7l1-8z'],
       system: ['M3 12h4l2.5-6 5 12 2.5-6H21'],
       search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'],
@@ -110,6 +113,8 @@ window.__ModuleLoader__.load({
 
     const GLASS_CSS = `
       .df-house {
+        --df-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --df-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -117,13 +122,17 @@ window.__ModuleLoader__.load({
         background: var(--df-mesh);
         position: relative;
         line-height: 1.5;
+        scrollbar-width: thin;
+        scrollbar-color: var(--df-border-strong) transparent;
       }
       .df-house * { box-sizing: border-box; }
-      .df-house strong { font-weight: 600; letter-spacing: -0.012em; }
+      .df-house ::selection { background: var(--df-soft); color: var(--df-text); }
+      .df-house strong { font-weight: 600; letter-spacing: -0.012em; text-wrap: balance; }
       .df-house table { font-variant-numeric: tabular-nums; }
       .df-house ::-webkit-scrollbar { width: 6px; height: 6px; }
       .df-house ::-webkit-scrollbar-track { background: transparent; }
       .df-house ::-webkit-scrollbar-thumb { background: var(--df-border-strong); border-radius: 999px; }
+      .df-house ::-webkit-scrollbar-thumb:hover { background: var(--df-sub); }
 
       .df-topbar {
         background: var(--df-panel-strong);
@@ -140,6 +149,8 @@ window.__ModuleLoader__.load({
         backdrop-filter: blur(22px) saturate(165%);
         -webkit-backdrop-filter: blur(22px) saturate(165%);
         border-right: 1px solid var(--df-border);
+        scrollbar-width: thin;
+        scrollbar-color: var(--df-border-strong) transparent;
       }
       .df-nav-btn {
         width: 100%;
@@ -156,11 +167,8 @@ window.__ModuleLoader__.load({
         border: 1px solid transparent;
         background: transparent;
         color: var(--df-sub);
-        transition: background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
-      }
-      .df-nav-btn:hover {
-        background: var(--df-panel);
-        color: var(--df-text);
+        touch-action: manipulation;
+        transition: background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s var(--df-ease-out);
       }
       .df-nav-btn.is-active {
         background: var(--df-panel-strong);
@@ -195,6 +203,7 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         background: var(--df-panel-strong);
         border: 1px solid var(--df-border);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04), inset 0 1px 0 var(--df-highlight);
         margin-bottom: 14px;
       }
       .df-page-header {
@@ -213,6 +222,7 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--df-border);
         border-radius: 14px;
         background: var(--df-panel-strong);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.035), inset 0 1px 0 var(--df-highlight);
         overflow: hidden;
         margin-bottom: 14px;
       }
@@ -238,6 +248,7 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         background: var(--df-panel-strong);
         border: 1px solid var(--df-border);
+        box-shadow: inset 0 1px 0 var(--df-highlight);
         margin-bottom: 14px;
       }
       .df-module-grid {
@@ -252,14 +263,11 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         background: var(--df-panel-strong);
         border: 1px solid var(--df-border);
+        box-shadow: inset 0 1px 0 var(--df-highlight);
         cursor: pointer;
         color: var(--df-text);
-        transition: border-color .16s ease, transform .14s ease, box-shadow .16s ease;
-      }
-      .df-module-tile:hover {
-        border-color: var(--df-accent);
-        transform: translateY(-1px);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+        touch-action: manipulation;
+        transition: border-color .16s ease, transform .18s var(--df-ease-out), box-shadow .18s var(--df-ease-out);
       }
       .df-clinic-grid {
         display: grid;
@@ -272,6 +280,7 @@ window.__ModuleLoader__.load({
         border-radius: 12px;
         background: var(--df-panel-strong);
         border: 1px solid var(--df-border);
+        box-shadow: inset 0 1px 0 var(--df-highlight);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -392,9 +401,9 @@ window.__ModuleLoader__.load({
         border: 1px solid transparent;
         background: transparent;
         color: var(--df-sub);
-        transition: all .16s ease;
+        touch-action: manipulation;
+        transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s var(--df-ease-out);
       }
-      .df-subtab:hover { color: var(--df-text); }
       .df-subtab.is-active {
         background: var(--df-panel-strong);
         color: var(--df-text);
@@ -422,31 +431,42 @@ window.__ModuleLoader__.load({
         cursor: pointer;
       }
       .df-house button {
-        transition: transform .12s ease, opacity .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+        touch-action: manipulation;
+        transition: transform .16s var(--df-ease-out), opacity .16s ease, background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
       }
-      .df-house button:hover:not(:disabled) { filter: brightness(1.03); }
-      .df-house button:active:not(:disabled) { transform: scale(0.985); }
-      .df-house button:disabled { opacity: 0.48; }
+      .df-house button:active:not(:disabled) { transform: scale(0.97); }
+      .df-house button:disabled { opacity: 0.48; cursor: not-allowed; }
+      .df-house button:focus-visible,
+      .df-nav-btn:focus-visible,
+      .df-subtab:focus-visible,
+      .df-theme-btn:focus-visible,
+      .df-module-tile:focus-visible,
+      .df-search-item:focus-visible {
+        outline: 2px solid var(--df-accent);
+        outline-offset: 2px;
+      }
 
       .df-toggle-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 14px;
         margin-bottom: 8px;
+        min-height: 44px;
         font-size: 13px;
         cursor: pointer;
-        padding: 11px 14px;
+        padding: 10px 14px;
         border-radius: 12px;
         background: var(--df-input-bg);
         border: 1px solid var(--df-border);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        transition: background .16s ease, border-color .16s ease;
+        touch-action: manipulation;
+        transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
       }
-      .df-toggle-row:hover {
-        background: var(--df-panel-strong);
-        border-color: var(--df-border-strong);
+      .df-toggle-row:focus-within {
+        border-color: var(--df-accent);
+        box-shadow: 0 0 0 2px var(--df-ring);
       }
       .df-switch {
         position: relative;
@@ -455,8 +475,8 @@ window.__ModuleLoader__.load({
         border-radius: 999px;
         flex-shrink: 0;
         background: var(--df-border-strong);
-        transition: background .2s ease;
-        box-shadow: inset 0 1px 2px rgba(0,0,0,0.12);
+        transition: background .18s var(--df-ease-out);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
       }
       .df-switch.is-on { background: var(--df-accent); }
       .df-switch-thumb {
@@ -467,10 +487,83 @@ window.__ModuleLoader__.load({
         height: 18px;
         border-radius: 999px;
         background: #ffffff;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.22);
-        transition: transform .2s cubic-bezier(.34,1.56,.64,1);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+        transition: transform .18s var(--df-ease-out), width .14s var(--df-ease-out);
       }
       .df-switch.is-on .df-switch-thumb { transform: translateX(16px); }
+      .df-toggle-row:active .df-switch-thumb { width: 21px; }
+      .df-toggle-row:active .df-switch.is-on .df-switch-thumb { transform: translateX(13px); }
+
+      @keyframes df-fade-in {
+        from { opacity: 0; transform: translateY(-2px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .df-adv-drawer {
+        margin-top: 12px;
+        border-radius: 12px;
+        background: var(--df-bg);
+        border: 1px solid var(--df-border);
+        overflow: hidden;
+        transition: border-color .18s ease, box-shadow .18s ease;
+      }
+      .df-adv-drawer[open] {
+        border-color: var(--df-border-strong);
+        box-shadow: inset 0 1px 0 var(--df-highlight);
+      }
+      .df-adv-summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 14px;
+        cursor: pointer;
+        user-select: none;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--df-text);
+        touch-action: manipulation;
+        transition: background .15s ease;
+      }
+      .df-adv-summary::-webkit-details-marker { display: none; }
+      .df-adv-summary:focus-visible { outline: 2px solid var(--df-accent); outline-offset: -2px; }
+      .df-adv-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--df-sub);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+      .df-adv-count {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--df-panel-strong);
+        border: 1px solid var(--df-border);
+        color: var(--df-sub);
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .df-adv-count.is-lit {
+        background: var(--df-soft);
+        border-color: transparent;
+        color: var(--df-accent);
+        font-weight: 600;
+      }
+      .df-adv-chevron {
+        display: inline-block;
+        font-size: 11px;
+        opacity: 0.72;
+        transition: transform .18s var(--df-ease-out);
+      }
+      .df-adv-drawer[open] .df-adv-chevron { transform: rotate(90deg); }
+      .df-adv-body {
+        padding: 10px 14px 12px;
+        border-top: 1px solid var(--df-border);
+        animation: df-fade-in 160ms var(--df-ease-out);
+      }
 
       .df-theme-seg {
         display: inline-flex;
@@ -490,12 +583,14 @@ window.__ModuleLoader__.load({
         border: none;
         background: transparent;
         color: var(--df-sub);
+        touch-action: manipulation;
+        transition: background .16s ease, color .16s ease, box-shadow .16s ease, transform .16s var(--df-ease-out);
       }
       .df-theme-btn.is-active {
         background: var(--df-panel-strong);
         color: var(--df-text);
         font-weight: 600;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), inset 0 1px 0 var(--df-highlight);
       }
       .df-toast {
         padding: 9px 18px;
@@ -509,6 +604,15 @@ window.__ModuleLoader__.load({
         justify-content: space-between;
         align-items: center;
         gap: 10px;
+        opacity: 1;
+        transform: translateY(0);
+        transition: opacity 200ms ease, transform 200ms var(--df-ease-out);
+      }
+      @starting-style {
+        .df-toast {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
       }
       .df-modal-backdrop {
         position: fixed;
@@ -546,100 +650,360 @@ window.__ModuleLoader__.load({
         background: var(--df-input-bg);
         color: var(--df-text);
         font-size: 13px;
+        touch-action: manipulation;
+        transition: background .14s ease, border-color .14s ease, color .14s ease, transform .14s var(--df-ease-out);
       }
-      .df-search-item:hover {
-        background: var(--df-soft);
-        border-color: var(--df-border);
-        color: var(--df-accent);
-      }
-      .df-house tbody tr:hover { background: var(--df-soft); }
       .df-metric-tile {
         padding: 12px 14px;
         border-radius: 12px;
         background: var(--df-input-bg);
         border: 1px solid var(--df-border);
+        box-shadow: inset 0 1px 0 var(--df-highlight);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         font-variant-numeric: tabular-nums;
+      }
+      .df-dirty-wrap {
+        position: sticky;
+        bottom: 14px;
+        z-index: 30;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        padding: 0 12px;
+        margin-top: 10px;
+      }
+      .df-dirty-bar {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 9px 14px 9px 16px;
+        border-radius: 999px;
+        background: var(--df-panel-strong);
+        backdrop-filter: blur(26px) saturate(190%);
+        -webkit-backdrop-filter: blur(26px) saturate(190%);
+        border: 1px solid var(--df-border-strong);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--df-ring), inset 0 1px 0 var(--df-highlight);
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+        opacity: 1;
+        transform: translateY(0);
+        transition: opacity 200ms var(--df-ease-out), transform 220ms var(--df-ease-out);
+      }
+      @starting-style {
+        .df-dirty-bar {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+      }
+      .df-dirty-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--df-accent);
+        box-shadow: 0 0 8px var(--df-accent);
+        flex-shrink: 0;
+      }
+
+      .df-card-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .df-card-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 11px 5px 8px;
+        min-height: 34px;
+        border-radius: 12px;
+        border: 1px solid var(--df-border);
+        background: var(--df-input-bg);
+        color: var(--df-text);
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        touch-action: manipulation;
+        box-shadow: inset 0 1px 0 var(--df-highlight);
+        transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s var(--df-ease-out);
+      }
+      .df-card-trigger[aria-expanded="true"] {
+        border-color: var(--df-accent);
+        box-shadow: 0 0 0 2px var(--df-ring), inset 0 1px 0 var(--df-highlight);
+      }
+      .df-card-avatar {
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13.5px;
+        line-height: 1;
+        background: var(--df-soft);
+        flex-shrink: 0;
+      }
+      .df-card-count {
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--df-soft);
+        color: var(--df-accent);
+        font-variant-numeric: tabular-nums;
+      }
+      .df-card-chevron {
+        font-size: 10px;
+        color: var(--df-sub);
+        margin-left: 1px;
+        transition: transform .18s var(--df-ease-out);
+      }
+      .df-card-trigger[aria-expanded="true"] .df-card-chevron {
+        transform: rotate(180deg);
+      }
+      .df-card-popover {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        width: 368px;
+        max-width: calc(100vw - 24px);
+        z-index: 80;
+        background: var(--df-panel-strong);
+        backdrop-filter: blur(28px) saturate(190%);
+        -webkit-backdrop-filter: blur(28px) saturate(190%);
+        border: 1px solid var(--df-border-strong);
+        border-radius: 16px;
+        padding: 10px;
+        box-shadow: 0 20px 54px rgba(0, 0, 0, 0.26), inset 0 1px 0 var(--df-highlight);
+        transform-origin: top left;
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        transition: opacity 180ms var(--df-ease-out), transform 180ms var(--df-ease-out);
+      }
+      @starting-style {
+        .df-card-popover {
+          opacity: 0;
+          transform: translateY(-4px) scale(0.98);
+        }
+      }
+      .df-card-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        background: transparent;
+        transition: background .14s ease, border-color .14s ease;
+        margin-bottom: 4px;
+      }
+      .df-card-item.is-active {
+        background: var(--df-soft);
+        border-color: var(--df-border-strong);
+      }
+      .df-card-item-main {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        border: none;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        color: var(--df-text);
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .df-card-item-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+        background: var(--df-input-bg);
+        border: 1px solid var(--df-border);
+        flex-shrink: 0;
+      }
+      .df-card-item.is-active .df-card-item-avatar {
+        background: var(--df-panel-strong);
+        border-color: var(--df-accent);
+      }
+      .df-card-mini-btn {
+        border: 1px solid var(--df-border);
+        background: var(--df-panel-strong);
+        color: var(--df-sub);
+        border-radius: 8px;
+        padding: 3px 7px;
+        font-size: 11px;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: background .14s ease, color .14s ease, border-color .14s ease, transform .14s var(--df-ease-out);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .df-card-trigger:hover {
+          border-color: var(--df-border-strong);
+          background: var(--df-panel);
+        }
+        .df-card-item:hover:not(.is-active) {
+          background: var(--df-input-bg);
+          border-color: var(--df-border);
+        }
+        .df-card-mini-btn:hover {
+          color: var(--df-text);
+          border-color: var(--df-border-strong);
+        }
+        .df-card-mini-btn.is-danger:hover {
+          color: var(--df-danger);
+          border-color: var(--df-danger);
+        }
+        .df-nav-btn:hover {
+          background: var(--df-panel);
+          color: var(--df-text);
+        }
+        .df-module-tile:hover {
+          border-color: var(--df-accent);
+          transform: translateY(-1.5px);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07), inset 0 1px 0 var(--df-highlight);
+        }
+        .df-subtab:hover:not(.is-active) {
+          color: var(--df-text);
+          background: var(--df-soft);
+        }
+        .df-theme-btn:hover:not(.is-active) {
+          color: var(--df-text);
+        }
+        .df-house button:hover:not(:disabled) {
+          border-color: var(--df-border-strong);
+        }
+        .df-toggle-row:hover {
+          background: var(--df-panel-strong);
+          border-color: var(--df-border-strong);
+        }
+        .df-adv-summary:hover {
+          background: var(--df-soft);
+        }
+        .df-search-item:hover {
+          background: var(--df-soft);
+          border-color: var(--df-border);
+          color: var(--df-accent);
+        }
+        .df-house tbody tr:hover {
+          background: var(--df-soft);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .df-house button:active:not(:disabled),
+        .df-module-tile:hover {
+          transform: none !important;
+        }
+        .df-toggle-row:active .df-switch-thumb {
+          width: 18px !important;
+        }
+        .df-toggle-row:active .df-switch.is-on .df-switch-thumb {
+          transform: translateX(16px) !important;
+        }
+        .df-switch-thumb,
+        .df-adv-chevron,
+        .df-card-chevron,
+        .df-card-popover,
+        .df-toast,
+        .df-dirty-bar {
+          transition: opacity .15s ease, background .15s ease !important;
+        }
+        .df-adv-body {
+          animation: none !important;
+        }
       }
     `;
 
     const MODULE_GROUPS = [
       { id: 'companion', label: '陪伴与灵魂' },
-      { id: 'channels', label: '外界与表达' },
-      { id: 'governance', label: '治理与观测' },
+      { id: 'channels', label: '渠道与表达' },
+      { id: 'governance', label: '感官与系统' },
     ];
 
     const MODULES = [
       {
-        id: 'home', group: 'companion', icon: 'home', label: '小屋总览', desc: '实时生活态、三维情绪、作息精力与手机操控',
+        id: 'home', group: 'companion', icon: 'home', label: '小屋总览', desc: '实时生活态、三维情绪、作息成长与日记梦境',
         subtabs: [
-          { id: 'overview', label: '今日概览', keywords: '状态 精力 心情 情绪 节目单 日程 纪念日' },
-          { id: 'rhythm', label: '作息与精力', keywords: '睡觉 午休 起床 精力 衰减 恢复 免打扰 时间线 日记 梦境' },
-          { id: 'perception', label: '世界感知', keywords: '天气 节气 RSS 网页 感知 城市' },
-          { id: 'phone', label: '手机操控', keywords: '手机 ADB 操控 截屏 亮屏 自动化 无线调试 DroidSpace' },
-        ],
-      },
-      {
-        id: 'persona', group: 'companion', icon: 'persona', label: '人格与记忆', desc: '模块化人设、人设实验室、五阶段记忆与自学习',
-        subtabs: [
-          { id: 'core', label: '核心人格', keywords: '人格 prompt 提示词 替词 防稀释 动态上下文 Agent 预设' },
-          { id: 'lab', label: '人设实验室', keywords: '实验室 沙盒 调试 预览 A/B 对比 评测 AI味 优化 提示词' },
-          { id: 'owner', label: '主人关系', keywords: '主人 画像 称呼 关系 分量 备注' },
-          { id: 'memory', label: '长期记忆', keywords: '记忆 核心记忆 淡忘 烙印 总结' },
-          { id: 'learning', label: '表达学习', keywords: '学习 梗 表达 自动采纳 冷却 负反馈' },
+          { id: 'overview', label: '今日概览', keywords: '状态 精力 心情 情绪 节目单 日程 纪念日 时间轴' },
+          { id: 'rhythm', label: '作息与成长', keywords: '睡觉 午休 起床 精力 衰减 恢复 免打扰 时间线 节假日 成长树 书架' },
           { id: 'diary', label: '日记与梦境', keywords: '日记 晚安日记 梦境 创作' },
         ],
       },
       {
-        id: 'proactive', group: 'companion', icon: 'proactive', label: '主动与调度', desc: '单轨总控、目的机制与跨平台自主调度',
+        id: 'persona', group: 'companion', icon: 'persona', label: '人格与关系', desc: '模块化人设、人设实验室、主人画像与跨平台熟人',
         subtabs: [
-          { id: 'heartbeat', label: '单轨总控', keywords: '单轨 自主唤醒 心跳 省token 主动 总控 作息画像 决策' },
-          { id: 'qq', label: 'QQ 主动与暖群', keywords: 'QQ 主动 早安 晚安 饭点 纪念日 话头 空闲搭话 暖群 冷场' },
-          { id: 'tieba', label: '贴吧自主与签到', keywords: '贴吧 签到 每日自动签到 巡逛 读帖 互动 间隔 限频' },
-          { id: 'bilibili', label: 'B站刷站与日报', keywords: 'B站 biliscroll 刷站 关键词 日报 字幕 学习 限额' },
+          { id: 'core', label: '核心人格', keywords: '人格 prompt 提示词 替词 防稀释 动态上下文 Agent 预设 灵魂 行为档案' },
+          { id: 'lab', label: '人设实验室', keywords: '实验室 沙盒 调试 预览 A/B 对比 评测 AI味 优化 提示词' },
+          { id: 'owner', label: '主人与熟人', keywords: '主人 画像 称呼 关系 分量 备注 习惯小本本 断言 跨平台 认人 绑定 审批' },
         ],
       },
       {
-        id: 'qq', group: 'channels', icon: 'qq', label: 'QQ 渠道', desc: 'OneBot 连接、语义防抖、群聊与语音合成',
+        id: 'memory', group: 'companion', icon: 'memory', label: '记忆与学习', desc: '五阶段长期记忆、健康诊所时光机与表达自学习',
         subtabs: [
-          { id: 'chat', label: '连接与对话', keywords: 'OneBot QQ 防抖 分段 晚安 戳一戳 撤回 衔接' },
-          { id: 'groups', label: '群聊管理', keywords: '群聊 白名单 空气守卫 LLM 唤醒 旁听 自判 轮次守卫' },
-          { id: 'social', label: '社交与动态', keywords: '签名 在线状态 空间 说说 动态 点赞 评论 正在输入' },
+          { id: 'items', label: '长期记忆', keywords: '记忆 核心记忆 淡忘 烙印 总结 检索 召回 图谱 五阶段' },
+          { id: 'maintenance', label: '维护与导入', keywords: '诊所 自愈 时光机 回滚 聊天导入 JSONL 导出 擦除 Nonce 高危' },
+          { id: 'learning', label: '表达学习', keywords: '学习 梗 表达 黑话 自动采纳 抗洗脑 冷却 审查' },
+        ],
+      },
+      {
+        id: 'proactive', group: 'companion', icon: 'proactive', label: '主动与调度', desc: '单轨心跳总控、QQ 主动暖群与跨平台自主巡逛',
+        subtabs: [
+          { id: 'heartbeat', label: '单轨总控', keywords: '单轨 自主唤醒 心跳 省token 主动 总控 作息画像 目的引擎 决策' },
+          { id: 'qq', label: 'QQ 主动与暖群', keywords: 'QQ 主动 早安 晚安 饭点 纪念日 话头 空闲搭话 暖群 冷场' },
+          { id: 'community', label: '跨平台巡逛', keywords: '贴吧 签到 巡逛 读帖 B站 biliscroll 刷站 关键词 日报 字幕 限额' },
+        ],
+      },
+      {
+        id: 'qq', group: 'channels', icon: 'qq', label: 'QQ 与微信', desc: 'OneBot QQ、手机虚拟屏微信（双通道并存）、群聊与语音',
+        subtabs: [
+          { id: 'chat', label: '连接与私聊', keywords: 'OneBot QQ 防抖 分段 晚安 戳一戳 撤回 情绪 首字前 衔接' },
+          { id: 'wechat', label: '微信渠道', keywords: '微信 WeChat 虚拟屏 ADB 私聊 群聊 通知 自由活动' },
+          { id: 'groups', label: '群聊管理', keywords: '群聊 白名单 贴表情 空气守卫 LLM 唤醒 旁听 递话 体力槽 轮次守卫' },
+          { id: 'social', label: '空间与状态', keywords: '签名 在线状态 空间 说说 动态 点赞 评论 正在输入' },
           { id: 'tts', label: '语音合成', keywords: '语音 TTS 说话 音频 GPT-SoVITS 试听 发语音 概率' },
         ],
       },
       {
-        id: 'tieba', group: 'channels', icon: 'tieba', label: '贴吧渠道', desc: '贴吧账号风控、四重白名单与自治互动',
+        id: 'community', group: 'channels', icon: 'community', label: '社区渠道', desc: '贴吧账号风控白名单与 B站扫码登录刷站互动',
         subtabs: [
-          { id: 'config', label: '账号与白名单', keywords: '贴吧 Cookie 白名单 签到 收件箱 带图回帖 轨道 频率' },
-          { id: 'test', label: '测试与发帖', keywords: '回帖 发帖 测试 读帖 轻量互动 带图' },
+          { id: 'tieba_config', label: '贴吧配置', keywords: '贴吧 Cookie 白名单 签到 收件箱 带图回帖 权限' },
+          { id: 'tieba_test', label: '贴吧测试', keywords: '贴吧 回帖 发帖 测试 读帖 轻量互动 带图' },
+          { id: 'bili_config', label: 'B站配置', keywords: 'B站 bilibili 扫码 二维码 Cookie 权限 评论 点赞 投币 动态 私信' },
+          { id: 'bili_scroll', label: 'B站刷站与日报', keywords: 'B站 biliscroll 字幕 日报 测试 评论 足迹 Outbox 收件箱' },
         ],
       },
       {
-        id: 'bilibili', group: 'channels', icon: 'bilibili', label: 'B站渠道', desc: 'B站扫码登录、刷站学习与日报互动',
-        subtabs: [
-          { id: 'config', label: '扫码登录与配置', keywords: 'B站 bilibili 扫码 二维码 Cookie 刷站 关键词 权限 评论 点赞 投币 动态' },
-          { id: 'scroll', label: '刷站日报与测试', keywords: 'B站 biliscroll 字幕 日报 测试 评论 足迹 Outbox 收件箱' },
-        ],
-      },
-      {
-        id: 'stickers', group: 'channels', icon: 'stickers', label: '表情包与梗图', desc: '语义向量表情库、抽象梗图与造梗工坊',
+        id: 'stickers', group: 'channels', icon: 'stickers', label: '表情与梗图', desc: '语义向量表情库、抽象梗图与梗Wiki 工坊',
         subtabs: [
           { id: 'policy', label: '配图策略', keywords: '表情包 概率 向量 bge-m3 贴吧配图 主动贴 兜底' },
-          { id: 'gallery', label: '语义画廊', keywords: '搜图 画廊 收藏表情 同步 分页' },
-          { id: 'memes', label: '抽象梗图库', keywords: '梗图 抽象 阴阳怪气 反转 上传 向量 主动发送' },
+          { id: 'gallery', label: '表情画廊', keywords: '搜图 画廊 收藏表情 同步 分页' },
+          { id: 'memes', label: '抽象梗图与梗Wiki', keywords: '梗图 梗Wiki 抽象 阴阳怪气 反转 上传 向量 主动发送' },
           { id: 'upload', label: '上传新图', keywords: '上传 添加 图片 表情' },
         ],
       },
       {
-        id: 'system', group: 'governance', icon: 'system', label: '系统与治理', desc: 'Token 账本、跨平台认人、高危 Nonce 与备份',
+        id: 'devices', group: 'governance', icon: 'devices', label: '感官与手机', desc: '天气资讯、多模态 VLM 识图、ADB 手机操控与闸门审计',
+        subtabs: [
+          { id: 'perception', label: '世界感知与识图', keywords: '天气 节气 RSS 网页 感知 城市 多模态 识图 GIF 办公文档 探索' },
+          { id: 'phone', label: '手机操控与虚拟屏', keywords: '手机 ADB 操控 截屏 亮屏 自动化 虚拟屏 子Agent 闸门 审计 DroidSpace' },
+        ],
+      },
+      {
+        id: 'system', group: 'governance', icon: 'system', label: '系统与运维', desc: '活动审计、Token 账本与模型路由、上下文压缩与备份',
         subtabs: [
           { id: 'audit', label: '活动审计', keywords: '审计 活动 Outbox 撤回 主动消息 QQ 贴吧 逛吧记录 发件' },
-          { id: 'metrics', label: 'Token 账本', keywords: '延迟 TTFT Token Cache 统计 诊断 宿主模型 账本' },
-          { id: 'governance', label: '安全与认人', keywords: '安全 Nonce 擦除 跨平台 认人 条件反射 闸门 审批' },
+          { id: 'metrics', label: 'Token 与模型路由', keywords: '延迟 TTFT Token Cache KV 漂移 统计 诊断 宿主模型 路由 账本' },
           { id: 'context', label: '上下文压缩', keywords: '压缩 上下文 摘要 token 阈值 保留 compaction' },
-          { id: 'backup', label: '数据库备份', keywords: '备份 SQLite 恢复 自动备份' },
+          { id: 'backup', label: '备份与恢复', keywords: '备份 SQLite 恢复 自动备份' },
         ],
       },
     ];
@@ -1525,7 +1889,7 @@ window.__ModuleLoader__.load({
             }),
             h('button', { style: btnStyle(false), onClick: clonePreset }, '复制预设'),
             tavern.presets.length > 1 && h('button', { style: btnStyle(false, true), onClick: deletePreset }, '删除预设'),
-            h('button', { style: btnStyle(true), disabled: saving, onClick: saveTavern }, '💾 保存酒馆预设')
+            h('button', { style: btnStyle(true), disabled: saving, onClick: saveTavern }, '保存酒馆预设')
           ),
           h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
             [
@@ -2231,16 +2595,21 @@ window.__ModuleLoader__.load({
       const defaultSessionId = ownerQq ? `dafeiyu-qq-private-${ownerQq}` : 'global';
 
       const [view, setView] = React.useState('vault');        // vault | recall | graph | settings
-      const [vaultSource, setVaultSource] = React.useState('v5'); // v5 | legacy
       const [busy, setBusy] = React.useState(false);
       const [errBanner, setErrBanner] = React.useState('');
 
       const [health, setHealth] = React.useState(null);
       const [cfg, setCfg] = React.useState(null);
       const [v5Items, setV5Items] = React.useState([]);
+      const [v5Total, setV5Total] = React.useState(0);
+      const [v5Facets, setV5Facets] = React.useState(null);
       const [v5Type, setV5Type] = React.useState('all');
+      const [v5Source, setV5Source] = React.useState('all');
+      const [v5Clarity, setV5Clarity] = React.useState('all');
       const [v5Keyword, setV5Keyword] = React.useState('');
       const [v5Page, setV5Page] = React.useState(1);
+      const [v5PageSize, setV5PageSize] = React.useState(12);
+      const [v5Loading, setV5Loading] = React.useState(false);
       const [showAddV5, setShowAddV5] = React.useState(false);
       const [addV5Type, setAddV5Type] = React.useState('preference');
       const [addV5Text, setAddV5Text] = React.useState('');
@@ -2274,23 +2643,44 @@ window.__ModuleLoader__.load({
       }, []);
 
       const refreshOverview = React.useCallback(async () => {
+        setV5Loading(true);
         try {
           setErrBanner('');
+          const qs = new URLSearchParams({
+            personaId: 'default',
+            layer: 'dynamic',
+            status: v5Clarity === 'archived' ? 'archived' : 'active',
+            includeFacets: '1',
+            limit: String(v5PageSize),
+            offset: String(Math.max(0, (v5Page - 1) * v5PageSize)),
+          });
+          if (v5Type !== 'all') qs.set('memoryType', v5Type);
+          if (v5Source !== 'all') qs.set('sourceGroup', v5Source);
+          if (v5Clarity !== 'all') qs.set('clarity', v5Clarity);
+          if (v5Keyword.trim()) qs.set('keyword', v5Keyword.trim());
           const [hData, cData, itemData] = await Promise.all([
             memReq('/health'),
             memReq('/config'),
-            memReq('/items?personaId=default&layer=dynamic&status=active&limit=100' + (v5Keyword.trim() ? '&keyword=' + encodeURIComponent(v5Keyword.trim()) : '')),
+            memReq('/items?' + qs.toString()),
           ]);
           setHealth(hData || null);
           setCfg(cData || null);
-          setV5Items(Array.isArray(itemData?.items) ? itemData.items : []);
+          const nextItems = Array.isArray(itemData?.items) ? itemData.items : [];
+          const nextTotal = Number(itemData?.total ?? nextItems.length);
+          setV5Items(nextItems);
+          setV5Total(nextTotal);
+          setV5Facets(itemData?.facets || null);
+          const maxPage = Math.max(1, Math.ceil(nextTotal / v5PageSize));
+          if (v5Page > maxPage) setV5Page(maxPage);
         } catch (err) {
           setErrBanner('记忆引擎接口暂未就绪：' + String(err?.message || err));
+        } finally {
+          setV5Loading(false);
         }
-      }, [memReq, v5Keyword]);
+      }, [memReq, v5Keyword, v5Type, v5Source, v5Clarity, v5Page, v5PageSize]);
 
       React.useEffect(() => {
-        const timer = setTimeout(() => { refreshOverview(); }, v5Keyword ? 220 : 0);
+        const timer = setTimeout(() => { refreshOverview(); }, v5Keyword ? 200 : 0);
         return () => clearTimeout(timer);
       }, [refreshOverview, v5Keyword]);
 
@@ -2460,42 +2850,56 @@ window.__ModuleLoader__.load({
       const runSyncLegacy = async () => {
         setBusy(true);
         try {
-          await postApi('/memories/sync-v5', {}, '同步旧库个人记忆至智能引擎');
+          await postApi('/memories/sync-v5', {}, '同步全部历史与贴吧记忆至智能引擎');
           await refreshOverview();
         } finally { setBusy(false); }
       };
 
-      const filteredV5 = v5Type === 'all' ? v5Items : v5Items.filter(it => it.memoryType === v5Type);
-      const v5Counts = v5Items.reduce((acc, it) => {
+      const V5_SOURCE_META = [
+        { key: 'all', label: '全部来源' },
+        { key: 'qq_private', label: '💬 QQ私聊' },
+        { key: 'qq_group', label: '👥 群聊' },
+        { key: 'tieba', label: '🐾 贴吧' },
+        { key: 'bilibili', label: '📺 B站' },
+        { key: 'self', label: '🪞 自我' },
+        { key: 'other', label: '其他' },
+      ];
+      const V5_CLARITY_META = [
+        { key: 'all', label: '活跃全部', color: theme.accent },
+        { key: 'locked', label: '🔒 锁定', color: theme.accent },
+        { key: 'vivid', label: '✨ 鲜活', color: theme.ok },
+        { key: 'clear', label: '💧 清晰', color: theme.ok },
+        { key: 'fuzzy', label: '🌫️ 模糊', color: theme.warn },
+        { key: 'trace', label: '🫧 微痕', color: theme.warn },
+        { key: 'archived', label: '📦 已归档', color: theme.sub },
+      ];
+      const itemSourceTag = (it) => {
+        const ch = String(it.channel || '');
+        const sid = String(it.sessionId || '');
+        if (ch === 'private' || (ch === 'qq' && sid.includes('private'))) return '💬 私聊';
+        if (ch === 'qq' && sid.includes('group')) return '👥 群聊';
+        if (ch === 'tieba') return '🐾 贴吧';
+        if (ch === 'bilibili') return '📺 B站';
+        if (ch === 'self') return '🪞 自我';
+        return ch || '其他';
+      };
+      const itemClarityTag = (it) => {
+        if (it.status === 'archived') return { label: '📦 已归档', color: theme.sub };
+        if (it.isLocked) return { label: '🔒 已锁定', color: theme.accent };
+        const s = Number(it.strength ?? 1);
+        if (s >= 0.72) return { label: '✨ 鲜活', color: theme.ok };
+        if (s >= 0.45) return { label: '💧 清晰', color: theme.ok };
+        if (s >= 0.26) return { label: '🌫️ 模糊', color: theme.warn };
+        return { label: '🫧 微痕', color: theme.warn };
+      };
+      const v5Counts = v5Facets?.typeCounts || v5Items.reduce((acc, it) => {
         acc[it.memoryType] = (acc[it.memoryType] || 0) + 1;
         return acc;
       }, {});
-
-      // 旧库（贴吧 + 历史）数据准备
-      const memKinds = [
-        { key: 'all', label: '全部', color: theme.accent },
-        { key: 'tieba', label: '🐾 贴吧见闻', color: theme.accent2 || theme.accent },
-        { key: 'fact', label: '💡 事实', color: theme.accent },
-        { key: 'experience', label: '🌿 经历', color: theme.ok },
-        { key: 'preference', label: '💗 偏好', color: theme.warn },
-        { key: 'milestone', label: '🏆 里程碑', color: theme.warn },
-      ];
-      const kindMetaMap = Object.fromEntries(memKinds.map(k => [k.key, k]));
-      const fallbackAllMems = data?.memories || [];
-      const memCounts = memPageState.counts || data?.memory_counts || { total: fallbackAllMems.length };
-      const usingServerPage = Array.isArray(memPageState.items);
-      const fallbackFiltered = memKindFilter === 'all' ? fallbackAllMems : fallbackAllMems.filter(m => (m.kind || 'fact') === memKindFilter);
-      const visibleMems = usingServerPage ? memPageState.items : fallbackFiltered.slice(0, memPageSize);
-      const curMemPage = usingServerPage ? memPageState.page : 1;
-      const totalMemCount = usingServerPage ? memPageState.total : fallbackFiltered.length;
-      const totalMemPages = usingServerPage ? Math.max(1, memPageState.totalPages) : Math.max(1, Math.ceil(fallbackFiltered.length / memPageSize));
-      const tiebaMemLink = (src) => {
-        const s = String(src || '');
-        const tidM = /tid:(\d+)/.exec(s);
-        if (!tidM) return '';
-        const pidM = /pid:(\d+)/.exec(s);
-        return pidM ? `https://tieba.baidu.com/p/${tidM[1]}?pid=${pidM[1]}&cid=0#${pidM[1]}` : `https://tieba.baidu.com/p/${tidM[1]}`;
-      };
+      const v5TypeAllCount = v5Facets?.typeTotal ?? v5Total;
+      const v5TotalActive = v5Facets?.totalActive ?? health?.activeMemories ?? v5Total;
+      const v5SourceCounts = v5Facets?.sourceCounts || {};
+      const v5ClarityCounts = v5Facets?.clarityCounts || {};
 
       return h('div', null,
         // 顶部统一概览与视图切换栏
@@ -2568,17 +2972,15 @@ window.__ModuleLoader__.load({
 
           h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 } },
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                h('button', { style: pillBtn(vaultSource === 'v5'), onClick: () => setVaultSource('v5') }, `✨ 智能动态记忆 (${v5Items.length})`),
-                h('button', { style: pillBtn(vaultSource === 'legacy'), onClick: () => { setVaultSource('legacy'); loadMemoriesPage({ page: 1 }); } }, `🐾 贴吧与旧记忆 (${memCounts.total ?? fallbackAllMems.length})`)
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('strong', null, '长期动态记忆'),
+                badge(`共 ${v5TotalActive} 条`, theme.accent)
               ),
-              vaultSource === 'v5'
-                ? h('button', { style: btnStyle(false), onClick: () => setShowAddV5(v => !v) }, showAddV5 ? '收起表单' : '＋ 手动记录')
-                : h('button', { style: btnStyle(false), disabled: saving, onClick: async () => { await postApi('/memories/consolidate', {}, '手动执行旧库总结'); loadMemoriesPage({ page: 1 }); } }, '✨ 旧库总结')
+              h('button', { style: btnStyle(false), onClick: () => setShowAddV5(v => !v) }, showAddV5 ? '收起表单' : '＋ 手动记录')
             ),
 
-            // 1A: 智能动态记忆列表
-            vaultSource === 'v5' && h('div', null,
+            // 统一动态记忆列表（涵盖 QQ 私聊/群聊、贴吧、B站与自我沉淀）
+            h('div', null,
               showAddV5 && h('div', { style: { padding: 12, borderRadius: 12, background: theme.soft, border: '1px solid ' + theme.border, marginBottom: 12 } },
                 h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
                   h('select', { style: { ...inputStyle, width: 125, flex: 'none' }, value: addV5Type, onChange: e => setAddV5Type(e.target.value) },
@@ -2631,39 +3033,63 @@ window.__ModuleLoader__.load({
                 )
               ),
 
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
                 ...Object.entries(V5_TYPE_META).map(([k, meta]) => {
-                  const cnt = k === 'all' ? v5Items.length : (v5Counts[k] || 0);
-                  if (k !== 'all' && cnt === 0) return null;
+                  const cnt = k === 'all' ? v5TypeAllCount : (v5Counts[k] || 0);
+                  if (k !== 'all' && cnt === 0 && v5Type !== k) return null;
                   return h('button', { key: k, style: pillBtn(v5Type === k, meta.color), onClick: () => { setV5Type(k); setV5Page(1); } }, `${meta.label} (${cnt})`);
                 })
               ),
 
-              h('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
-                h('input', {
-                  style: { ...inputStyle, flex: 1 },
-                  placeholder: '按关键词检索智能记忆...',
-                  value: v5Keyword,
-                  onChange: e => setV5Keyword(e.target.value),
-                  onKeyDown: e => { if (e.key === 'Enter') refreshOverview(); },
-                }),
-                h('button', { style: btnStyle(false), onClick: refreshOverview }, '搜索'),
-                v5Keyword && h('button', { style: btnStyle(false), onClick: () => setV5Keyword('') }, '清空')
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
+                ...V5_SOURCE_META.map(s => {
+                  const cnt = s.key === 'all' ? (v5Facets?.sourceTotal ?? v5TotalActive) : (v5SourceCounts[s.key] || 0);
+                  if (s.key !== 'all' && cnt === 0 && v5Source !== s.key) return null;
+                  return h('button', { key: s.key, style: pillBtn(v5Source === s.key, theme.accent2 || theme.accent), onClick: () => { setV5Source(s.key); setV5Page(1); } }, `${s.label} (${cnt})`);
+                })
               ),
 
-              !filteredV5.length
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                ...V5_CLARITY_META.map(c => {
+                  const cnt = c.key === 'all' ? (v5Facets?.clarityActiveTotal ?? v5TotalActive) : (v5ClarityCounts[c.key] || 0);
+                  if (c.key !== 'all' && cnt === 0 && v5Clarity !== c.key) return null;
+                  return h('button', { key: c.key, style: pillBtn(v5Clarity === c.key, c.color), onClick: () => { setV5Clarity(c.key); setV5Page(1); } }, `${c.label} (${cnt})`);
+                })
+              ),
+
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
+                h('input', {
+                  style: { ...inputStyle, flex: 1, minWidth: 160 },
+                  placeholder: '按关键词检索全部智能记忆...',
+                  value: v5Keyword,
+                  onChange: e => { setV5Keyword(e.target.value); setV5Page(1); },
+                  onKeyDown: e => { if (e.key === 'Enter') refreshOverview(); },
+                }),
+                h('button', { style: btnStyle(false), disabled: v5Loading, onClick: refreshOverview }, '搜索'),
+                v5Keyword && h('button', { style: btnStyle(false), onClick: () => { setV5Keyword(''); setV5Page(1); } }, '清空'),
+                h('select', { style: { ...inputStyle, width: 102, flex: 'none' }, value: String(v5PageSize), onChange: e => { setV5PageSize(Number(e.target.value) || 12); setV5Page(1); } },
+                  h('option', { value: '12' }, '12 条/页'),
+                  h('option', { value: '20' }, '20 条/页'),
+                  h('option', { value: '50' }, '50 条/页')
+                )
+              ),
+
+              v5Loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '4px 0 8px' } }, '正在加载...'),
+
+              !v5Items.length && !v5Loading
                 ? h('div', { style: { fontSize: 12.5, color: theme.sub, padding: '16px 4px', textAlign: 'center' } },
-                    '当前还没有智能动态记忆。聊几轮后会自动总结，也可以去「⚙️ 引擎与诊断」一键同步旧库个人记忆。'
+                    (v5Keyword || v5Type !== 'all' || v5Source !== 'all' || v5Clarity !== 'all')
+                      ? '当前筛选条件下暂无匹配的智能记忆。'
+                      : '当前还没有智能动态记忆。聊几轮后会自动总结，也可以去「⚙️ 引擎与诊断」一键同步旧库个人记忆。'
                   )
                 : (() => {
-                    const v5PageSize = 12;
-                    const v5TotalPages = Math.max(1, Math.ceil(filteredV5.length / v5PageSize));
+                    const v5TotalPages = Math.max(1, Math.ceil(v5Total / v5PageSize));
                     const safeV5Page = Math.min(v5Page, v5TotalPages);
-                    const pagedV5 = filteredV5.slice((safeV5Page - 1) * v5PageSize, safeV5Page * v5PageSize);
                     return h('div', null,
                       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-                        ...pagedV5.map(it => {
+                        ...v5Items.map(it => {
                       const meta = V5_TYPE_META[it.memoryType] || V5_TYPE_META.fact;
+                      const clarity = itemClarityTag(it);
                       const pct = Math.round(Math.max(0, Math.min(1, Number(it.strength ?? 1))) * 100);
                       return h('div', {
                         key: it.id,
@@ -2676,14 +3102,15 @@ window.__ModuleLoader__.load({
                           justifyContent: 'space-between',
                           alignItems: 'flex-start',
                           gap: 10,
+                          opacity: it.status === 'archived' ? 0.7 : 1,
                         },
                       },
                         h('div', { style: { minWidth: 0, flex: 1 } },
                           h('div', { style: { fontSize: 13, lineHeight: 1.55, wordBreak: 'break-word' } }, it.content),
                           h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 11.5, color: theme.sub } },
                             badge(meta.label, meta.color),
-                            badge(`生命 ${pct}%`, pct >= 60 ? theme.ok : theme.warn),
-                            it.isLocked && badge('🔒 已锁定', theme.accent),
+                            badge(itemSourceTag(it), theme.sub),
+                            badge(`${clarity.label} ${pct}%`, clarity.color),
                             it.accessCount > 0 && h('span', null, `命中 ${it.accessCount} 次`),
                             it.createdAt && h('span', null, fmtTime(it.createdAt))
                           )
@@ -2733,103 +3160,17 @@ window.__ModuleLoader__.load({
                       );
                     })
                       ),
-                      filteredV5.length > v5PageSize && h('div', { className: 'df-pager' },
-                        h('span', null, `第 ${safeV5Page} / ${v5TotalPages} 页 · 共 ${filteredV5.length} 条智能记忆`),
+                      h('div', { className: 'df-pager' },
+                        h('span', null, `第 ${safeV5Page} / ${v5TotalPages} 页 · 共 ${v5Total} 条智能记忆`),
                         h('div', { style: { display: 'flex', gap: 6 } },
-                          h('button', { style: btnStyle(false), disabled: safeV5Page <= 1, onClick: () => setV5Page(1) }, '首页'),
-                          h('button', { style: btnStyle(false), disabled: safeV5Page <= 1, onClick: () => setV5Page(safeV5Page - 1) }, '上一页'),
-                          h('button', { style: btnStyle(false), disabled: safeV5Page >= v5TotalPages, onClick: () => setV5Page(safeV5Page + 1) }, '下一页'),
-                          h('button', { style: btnStyle(false), disabled: safeV5Page >= v5TotalPages, onClick: () => setV5Page(v5TotalPages) }, '末页')
+                          h('button', { style: btnStyle(false), disabled: v5Loading || safeV5Page <= 1, onClick: () => setV5Page(1) }, '首页'),
+                          h('button', { style: btnStyle(false), disabled: v5Loading || safeV5Page <= 1, onClick: () => setV5Page(safeV5Page - 1) }, '上一页'),
+                          h('button', { style: btnStyle(false), disabled: v5Loading || safeV5Page >= v5TotalPages, onClick: () => setV5Page(safeV5Page + 1) }, '下一页'),
+                          h('button', { style: btnStyle(false), disabled: v5Loading || safeV5Page >= v5TotalPages, onClick: () => setV5Page(v5TotalPages) }, '末页')
                         )
                       )
                     );
                   })()
-            ),
-
-            // 1B: 贴吧与历史旧记忆列表
-            vaultSource === 'legacy' && h('div', null,
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
-                ...memKinds.map(k => {
-                  const cnt = k.key === 'all' ? (memCounts.total ?? fallbackAllMems.length) : (memCounts[k.key] ?? 0);
-                  return h('button', { key: k.key, style: pillBtn(memKindFilter === k.key, k.color), onClick: () => setMemKindFilter(k.key) }, `${k.label} (${cnt})`);
-                })
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
-                h('input', {
-                  style: { ...inputStyle, flex: 1, minWidth: 160 },
-                  placeholder: '搜索贴吧或旧记忆关键词...',
-                  value: memSearch,
-                  onChange: e => setMemSearch(e.target.value),
-                  onKeyDown: e => { if (e.key === 'Enter') loadMemoriesPage({ q: memSearch, page: 1 }); },
-                }),
-                h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => loadMemoriesPage({ q: memSearch, page: 1 }) }, '搜索'),
-                memSearch && h('button', { style: btnStyle(false), disabled: memPageState.loading, onClick: () => { setMemSearch(''); loadMemoriesPage({ q: '', page: 1 }); } }, '清空'),
-                h('select', { style: { ...inputStyle, width: 102, flex: 'none' }, value: String(memPageSize), onChange: e => setMemPageSize(Number(e.target.value) || 12) },
-                  h('option', { value: '12' }, '12 条/页'),
-                  h('option', { value: '20' }, '20 条/页'),
-                  h('option', { value: '50' }, '50 条/页')
-                )
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, paddingTop: 8, borderTop: '1px dashed ' + theme.border } },
-                h('select', { style: { ...inputStyle, width: 118, flex: 'none' }, value: newMemKind, onChange: e => setNewMemKind(e.target.value) },
-                  h('option', { value: 'fact' }, '💡 事实'),
-                  h('option', { value: 'experience' }, '🌿 经历'),
-                  h('option', { value: 'preference' }, '💗 偏好'),
-                  h('option', { value: 'milestone' }, '🏆 里程碑'),
-                  h('option', { value: 'tieba' }, '🐾 贴吧')
-                ),
-                h('input', { style: { ...inputStyle, flex: 1, minWidth: 160 }, placeholder: '手动记一条旧库/贴吧记忆...', value: newMemText, onChange: e => setNewMemText(e.target.value) }),
-                h('label', { style: { fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 } },
-                  h('input', { type: 'checkbox', checked: newMemImprint, onChange: e => setNewMemImprint(e.target.checked) }),
-                  '★ 烙印'
-                ),
-                h('button', {
-                  style: btnStyle(true),
-                  disabled: saving || !newMemText.trim(),
-                  onClick: async () => {
-                    await postApi('/memories', { content: newMemText.trim(), kind: newMemKind, imprint: newMemImprint }, '新增记忆');
-                    setNewMemText('');
-                    setNewMemImprint(false);
-                    loadMemoriesPage({ page: 1 });
-                  },
-                }, '记住')
-              ),
-              memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '6px 0' } }, '正在加载...'),
-              ...visibleMems.map(m => {
-                const km = kindMetaMap[m.kind || 'fact'] || kindMetaMap.fact;
-                const href = m.kind === 'tieba' ? tiebaMemLink(m.source_quote) : '';
-                return h('div', {
-                  key: m.id,
-                  style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, opacity: m.status === 'forgotten' ? 0.55 : 1 },
-                },
-                  h('div', { style: { minWidth: 0, flex: 1, lineHeight: 1.5 } },
-                    m.imprint ? '★ ' : '',
-                    badge(km.label, km.color), ' ',
-                    m.status === 'forgotten' && badge('已淡忘', theme.sub), ' ',
-                    h('span', null, m.content),
-                    href && h('a', { href, target: '_blank', rel: 'noreferrer', style: { marginLeft: 8, color: theme.accent, textDecoration: 'none', fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap' } }, /pid:\d+/.test(String(m.source_quote || '')) ? '🔗 直达楼层 ↗' : '🔗 看原帖 ↗'),
-                    m.created_at && h('span', { style: { marginLeft: 8, color: theme.sub, fontSize: 11 } }, fmtTime(m.created_at))
-                  ),
-                  h('button', {
-                    style: { ...btnStyle(false), minHeight: 30, padding: '4px 10px', flexShrink: 0 },
-                    disabled: saving,
-                    onClick: async () => {
-                      await postApi('/memories/status', { id: m.id, status: m.status === 'forgotten' ? 'active' : 'forgotten' }, m.status === 'forgotten' ? '找回记忆' : '放轻记忆');
-                      loadMemoriesPage({ page: curMemPage });
-                    },
-                  }, m.status === 'forgotten' ? '找回' : '放轻')
-                );
-              }),
-              !visibleMems.length && !memPageState.loading && h('div', { style: { fontSize: 12, color: theme.sub, padding: '10px 0' } }, '该分类下暂无记忆'),
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
-                h('span', { style: { fontSize: 12, color: theme.sub } }, `第 ${curMemPage} / ${totalMemPages} 页 · 共 ${totalMemCount} 条`),
-                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: 1 }) }, '首页'),
-                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage <= 1, onClick: () => loadMemoriesPage({ page: curMemPage - 1 }) }, '上一页'),
-                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: curMemPage + 1 }) }, '下一页'),
-                  h('button', { style: btnStyle(false), disabled: memPageState.loading || curMemPage >= totalMemPages, onClick: () => loadMemoriesPage({ page: totalMemPages }) }, '末页')
-                )
-              )
             )
           )
         ),
@@ -2943,48 +3284,88 @@ window.__ModuleLoader__.load({
           h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 } },
               h('strong', null, '五阶段引擎运行配置'),
-              h('button', { style: btnStyle(false), disabled: busy || saving, onClick: runSyncLegacy }, '📥 同步旧库个人记忆并向量化')
+              h('button', { style: btnStyle(false), disabled: busy || saving, onClick: runSyncLegacy }, '同步历史与贴吧旧记忆并向量化')
             ),
-            cfg && h('div', { style: gridCols('1fr 1fr 1fr') },
-              h('div', null,
-                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5 } }, '隔离策略'),
-                h('select', {
-                  style: inputStyle,
-                  value: cfg.scopeMode || 'session',
-                  onChange: e => setCfg(prev => ({ ...prev, scopeMode: e.target.value })),
-                },
-                  h('option', { value: 'session' }, '按会话隔离（群/私聊不串味）'),
-                  h('option', { value: 'user' }, '按用户共享'),
-                  h('option', { value: 'persona' }, '按人设全局共享')
-                )
-              ),
-              h('div', null,
-                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5 } }, '自动总结频率'),
-                h('select', {
-                  style: inputStyle,
-                  value: cfg.summaryFrequency || 'standard',
-                  onChange: e => setCfg(prev => ({ ...prev, summaryFrequency: e.target.value })),
-                },
-                  h('option', { value: 'lean' }, '精简（省 Token）'),
-                  h('option', { value: 'standard' }, '标准（推荐）'),
-                  h('option', { value: 'dense' }, '密集（高频记录）')
-                )
-              ),
-              h('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8, paddingTop: 14 } },
-                h('label', { style: { fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
-                  h('input', { type: 'checkbox', checked: cfg.enabled !== false, onChange: e => setCfg(prev => ({ ...prev, enabled: e.target.checked })) }),
-                  '启用智能记忆引擎'
+            cfg && (() => {
+              const r = cfg.recall || {};
+              const memSwitch = (label, desc, checked, onToggle) => h('label', { className: 'df-toggle-row', style: { marginBottom: 0 } },
+                h('input', {
+                  type: 'checkbox',
+                  checked: !!checked,
+                  onChange: e => onToggle(e.target.checked),
+                  style: { position: 'absolute', opacity: 0, width: 1, height: 1, pointerEvents: 'none' },
+                }),
+                h('div', { style: { minWidth: 0, flex: 1 } },
+                  h('div', { style: { fontWeight: 500, lineHeight: 1.35 } }, label),
+                  desc && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2, lineHeight: 1.4 } }, desc)
                 ),
-                h('label', { style: { fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
-                  h('input', {
-                    type: 'checkbox',
-                    checked: cfg.recall?.enableGraphBoost !== false,
-                    onChange: e => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableGraphBoost: e.target.checked } })),
-                  }),
-                  '开启一跳知识图谱扩散'
+                h('span', { className: 'df-switch' + (checked ? ' is-on' : ''), 'aria-hidden': 'true' },
+                  h('span', { className: 'df-switch-thumb' })
                 )
-              )
-            ),
+              );
+              const advBools = [
+                r.enableFrozenCore !== false,
+                cfg.enableAssertions !== false,
+                cfg.enableReactionFeedback !== false,
+                r.enableCsls !== false,
+                r.enableEvtGate !== false,
+                r.enableRrf !== false,
+                r.enableTimeIntent !== false,
+              ];
+              const advOn = advBools.filter(Boolean).length;
+              return h('div', null,
+                h('div', { style: gridCols('1fr 1fr') },
+                  h('div', null,
+                    h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5, fontWeight: 500 } }, '隔离策略'),
+                    h('select', {
+                      style: inputStyle,
+                      value: cfg.scopeMode || 'session',
+                      onChange: e => setCfg(prev => ({ ...prev, scopeMode: e.target.value })),
+                    },
+                      h('option', { value: 'session' }, '按会话隔离（群/私聊不串味）'),
+                      h('option', { value: 'user' }, '按用户共享'),
+                      h('option', { value: 'persona' }, '按人设全局共享')
+                    )
+                  ),
+                  h('div', null,
+                    h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 5, fontWeight: 500 } }, '自动总结频率'),
+                    h('select', {
+                      style: inputStyle,
+                      value: cfg.summaryFrequency || 'standard',
+                      onChange: e => setCfg(prev => ({ ...prev, summaryFrequency: e.target.value })),
+                    },
+                      h('option', { value: 'lean' }, '精简（省 Token）'),
+                      h('option', { value: 'standard' }, '标准（推荐）'),
+                      h('option', { value: 'dense' }, '密集（高频记录）')
+                    )
+                  )
+                ),
+                h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
+                  memSwitch('启用智能记忆引擎', '跨会话长期记忆提炼、向量检索与衰减维护', cfg.enabled !== false, v => setCfg(prev => ({ ...prev, enabled: v }))),
+                  memSwitch('一跳知识图谱扩散', '通过实体关系边联想关联记忆', r.enableGraphBoost !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableGraphBoost: v } })))
+                ),
+                h('details', { className: 'df-adv-drawer' },
+                  h('summary', { className: 'df-adv-summary' },
+                    h('span', null, '高级记忆算法与认知门控'),
+                    h('span', { className: 'df-adv-meta' },
+                      h('span', null, `已开 ${advOn} / ${advBools.length}`),
+                      h('span', { className: 'df-adv-chevron' }, '▸')
+                    )
+                  ),
+                  h('div', { className: 'df-adv-body' },
+                    h('div', { style: gridCols('1fr 1fr') },
+                      memSwitch('核心记忆 30 分钟前缀冻结', '活跃会话内冻结核心段字节，稳住 Prompt Cache 命中率', r.enableFrozenCore !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableFrozenCore: v } }))),
+                      memSwitch('16 维稳定人物断言提炼', '仅收录明确事实并防玩笑入档，单值改口保留历史链', cfg.enableAssertions !== false, v => setCfg(prev => ({ ...prev, enableAssertions: v }))),
+                      memSwitch('记忆提及反馈闭环', '提旧事若对方尴尬或否认自动降权为不主动提', cfg.enableReactionFeedback !== false, v => setCfg(prev => ({ ...prev, enableReactionFeedback: v }))),
+                      memSwitch('CSLS 枢纽度去偏', '压制“聊什么都沾边”的泛泛老印象霸榜', r.enableCsls !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableCsls: v } }))),
+                      memSwitch('Gumbel EVT 统计噪声门控', '闲聊相关性不显著时拒绝硬塞无关旧记忆', r.enableEvtGate !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableEvtGate: v } }))),
+                      memSwitch('多路 RRF 融合排序', '综合语义、多轮滑窗、权重与近期度一致加权', r.enableRrf !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableRrf: v } }))),
+                      memSwitch('中文时间意图解析与阶梯退避', '问“昨晚/上周”精准按时间窗口检索并平滑退避', r.enableTimeIntent !== false, v => setCfg(prev => ({ ...prev, recall: { ...(prev.recall || {}), enableTimeIntent: v } })))
+                    )
+                  )
+                )
+              );
+            })(),
             cfg && h('div', { style: { marginTop: 12, display: 'flex', justifyContent: 'flex-end' } },
               h('button', {
                 style: btnStyle(true),
@@ -2998,7 +3379,16 @@ window.__ModuleLoader__.load({
                         enabled: cfg.enabled !== false,
                         scopeMode: cfg.scopeMode,
                         summaryFrequency: cfg.summaryFrequency,
-                        recall: { enableGraphBoost: cfg.recall?.enableGraphBoost !== false },
+                        enableAssertions: cfg.enableAssertions !== false,
+                        enableReactionFeedback: cfg.enableReactionFeedback !== false,
+                        recall: {
+                          enableGraphBoost: cfg.recall?.enableGraphBoost !== false,
+                          enableFrozenCore: cfg.recall?.enableFrozenCore !== false,
+                          enableCsls: cfg.recall?.enableCsls !== false,
+                          enableEvtGate: cfg.recall?.enableEvtGate !== false,
+                          enableRrf: cfg.recall?.enableRrf !== false,
+                          enableTimeIntent: cfg.recall?.enableTimeIntent !== false,
+                        },
                       }),
                     });
                     setMsg('记忆引擎配置已热更新生效');
@@ -3042,13 +3432,15 @@ window.__ModuleLoader__.load({
       const [subMap, setSubMap] = React.useState({
         home: 'overview',
         persona: 'core',
+        memory: 'items',
         proactive: 'heartbeat',
         qq: 'chat',
-        tieba: 'config',
-        bilibili: 'config',
+        community: 'tieba_config',
         stickers: 'policy',
+        devices: 'perception',
         system: 'audit',
       });
+      const [savedForm, setSavedForm] = React.useState(null);
       const [auditChannel, setAuditChannel] = React.useState('all');
       const [themeKey, setThemeKey] = React.useState(() => {
         try { return localStorage.getItem('dafeiyu.house.theme') || 'dark'; } catch { return 'dark'; }
@@ -3056,6 +3448,25 @@ window.__ModuleLoader__.load({
       const [searchOpen, setSearchOpen] = React.useState(false);
       const [searchQuery, setSearchQuery] = React.useState('');
       const [themeMenuOpen, setThemeMenuOpen] = React.useState(false);
+      const [cardMenuOpen, setCardMenuOpen] = React.useState(false);
+      const [cardModalMode, setCardModalMode] = React.useState(''); // '' | 'create' | 'edit'
+      const [cardSwitching, setCardSwitching] = React.useState(false);
+      const [cardRevision, setCardRevision] = React.useState(0);
+      const [cardEditId, setCardEditId] = React.useState('');
+      const [cardDraft, setCardDraft] = React.useState({
+        name: '',
+        avatar_emoji: '⚡',
+        tagline: '',
+        mode: 'fresh',
+        template_id: 'evil_otto',
+        inherit_connections: true,
+        copy_media_assets: true,
+        switch_now: true,
+        breeze_voice_id: '',
+        breeze_default_instructions: '',
+        persona: '',
+      });
+      const cardWrapRef = React.useRef(null);
       const [data, setData] = React.useState(null);
       const [msg, setMsg] = React.useState('');
       const [saving, setSaving] = React.useState(false);
@@ -3114,6 +3525,8 @@ window.__ModuleLoader__.load({
         groupFishGuardEnabled: true,
         groupSpamCmdFilterEnabled: true,
         groupRelayEnabled: true,
+        groupEnergyEnabled: true,
+        groupTurnGuardEnabled: true,
         agentPresetId: 'chat',
         city: '北京',
         sleepStart: 23,
@@ -3146,6 +3559,14 @@ window.__ModuleLoader__.load({
         qzoneAutoComment: false,
         ttsEnabled: true,
         ttsApiBase: 'http://127.0.0.1:9880',
+        ttsBreezeEnabled: false,
+        ttsBreezeApiBase: 'https://api.breeze.blue',
+        ttsBreezeModelId: 'breeze-tts-2.6',
+        ttsBreezeVoiceId: '',
+        ttsBreezeAutoInstructions: true,
+        ttsBreezeDefaultInstructions: '',
+        ttsBreezeTimeoutMs: 20000,
+        ttsBreezeFallbackLocal: true,
         ttsPrivate: true,
         ttsGroup: true,
         ttsAutoVoice: false,
@@ -3187,6 +3608,10 @@ window.__ModuleLoader__.load({
         segmentGapMs: 1000,
         segmentMaxParts: 4,
         pokeEnabled: true,
+        preReplyReactionEnabled: false,
+        preReplyReactionMode: 'emotional_keep',
+        emotionEngineEnabled: true,
+        peopleAlignEnabled: true,
         pureCompanionTools: false,
         crossGroupToPrivate: true,
         dynamicContextBudget: 1400,
@@ -3194,6 +3619,7 @@ window.__ModuleLoader__.load({
         compThresholdPct: 12,
         compRetainTokens: 15000,
         compMaxTokens: 6000,
+        autoScheduleEnabled: true,
         autoDiaryEnabled: true,
         autoDreamEnabled: true,
         sleepRestGate: false,
@@ -3204,8 +3630,11 @@ window.__ModuleLoader__.load({
         preFirstTokenSteering: true,
         passiveCadenceGuard: true,
         recallVaultEnabled: true,
+        memoryAutoSummaryEnabled: true,
         recentFactGuardEnabled: true,
         habitNotebookEnabled: true,
+        gengwikiAutoInject: true,
+        purposeEngineEnabled: true,
         antiBrainwashEnabled: true,
         antiBrainwashMinOcc: 3,
         antiBrainwashMinDays: 30,
@@ -3234,6 +3663,7 @@ window.__ModuleLoader__.load({
         visionApiKey: '',
         visionModel: '',
         phoneEnabled: false,
+        phoneActionGateEnabled: true,
         phoneAdbPath: 'adb',
         phoneSerial: '127.0.0.1:5555',
         phoneAlwaysMount: false,
@@ -3296,6 +3726,36 @@ window.__ModuleLoader__.load({
       const [biliLastResult, setBiliLastResult] = React.useState('');
       const [biliDmUid, setBiliDmUid] = React.useState('');
       const [biliDmBody, setBiliDmBody] = React.useState('');
+      const [biliDigest, setBiliDigest] = React.useState({ dates: [], active_date: '', dir: '', entries: [], content: '', loading: false });
+
+      const loadBiliDigest = React.useCallback(async (date = '') => {
+        setBiliDigest(prev => ({ ...prev, loading: true }));
+        try {
+          const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+          const res = await fetch(`${API}/bilibili/digests${qs}`, { cache: 'no-store' });
+          const json = await res.json();
+          if (json.ok) {
+            setBiliDigest({
+              dates: json.dates || [],
+              active_date: json.active_date || '',
+              dir: json.dir || '',
+              entries: json.entries || [],
+              content: json.content || '',
+              loading: false,
+            });
+          } else {
+            setBiliDigest(prev => ({ ...prev, loading: false }));
+          }
+        } catch {
+          setBiliDigest(prev => ({ ...prev, loading: false }));
+        }
+      }, []);
+
+      React.useEffect(() => {
+        if (mod === 'community' && (subMap.community || '') === 'bili_scroll') {
+          loadBiliDigest(biliDigest.active_date || '');
+        }
+      }, [mod, subMap.community]);
 
       React.useEffect(() => {
         if (!biliQr || !biliQr.login_id || !['waiting', 'scanned'].includes(biliQr.status)) return;
@@ -3317,8 +3777,29 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer);
       }, [biliQr?.login_id, biliQr?.status]);
 
+      const [tiebaQr, setTiebaQr] = React.useState(null);
       const [tiebaCookieInput, setTiebaCookieInput] = React.useState('');
       const [tiebaTestBar, setTiebaTestBar] = React.useState('');
+
+      React.useEffect(() => {
+        if (!tiebaQr || !tiebaQr.login_id || !['waiting', 'scanned'].includes(tiebaQr.status)) return;
+        const timer = setInterval(async () => {
+          try {
+            const res = await fetch(API + '/tieba/login/poll', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ login_id: tiebaQr.login_id }),
+            });
+            const data = await res.json();
+            setTiebaQr(prev => prev ? { ...prev, status: data.status || prev.status, message: data.message || '', auth: data.auth || prev.auth } : null);
+            if (data.status === 'confirmed') {
+              setMsg(data.message || '贴吧扫码登录成功喵~');
+              load();
+            }
+          } catch {}
+        }, 2000);
+        return () => clearInterval(timer);
+      }, [tiebaQr?.login_id, tiebaQr?.status]);
       const [directKind, setDirectKind] = React.useState('reply');
       const [directMode, setDirectMode] = React.useState('dry');
       const [directBar, setDirectBar] = React.useState('大肥鱼');
@@ -3390,7 +3871,10 @@ window.__ModuleLoader__.load({
       const [phoneTaskApp, setPhoneTaskApp] = React.useState('');
       const [phoneSubStatus, setPhoneSubStatus] = React.useState(null);
       const [phoneSubFrame, setPhoneSubFrame] = React.useState(null);
-      const [ttsTestText, setTtsTestText] = React.useState('主人晚上好呀，大肥鱼现在会用自己的声音说话啦！');
+      const [ttsTestText, setTtsTestText] = React.useState('[笑]主人晚上好呀，大肥鱼现在会用新声音说话啦！');
+      const [wxTestChat, setWxTestChat] = React.useState('文件传输助手');
+      const [wxTestText, setWxTestText] = React.useState('喵~这是大肥鱼通过无头虚拟屏发来的测试文字！');
+      const [ttsTestInstructions, setTtsTestInstructions] = React.useState('');
       const [ttsPreviewUrl, setTtsPreviewUrl] = React.useState('');
       const [ttsTestInfo, setTtsTestInfo] = React.useState('');
       const [warmTestGroupId, setWarmTestGroupId] = React.useState('');
@@ -3410,11 +3894,24 @@ window.__ModuleLoader__.load({
           } else if (e.key === 'Escape') {
             setSearchOpen(false);
             setThemeMenuOpen(false);
+            setCardMenuOpen(false);
+            setCardModalMode('');
           }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
       }, []);
+
+      React.useEffect(() => {
+        if (!cardMenuOpen) return;
+        const onDown = (e) => {
+          if (cardWrapRef.current && !cardWrapRef.current.contains(e.target)) {
+            setCardMenuOpen(false);
+          }
+        };
+        document.addEventListener('mousedown', onDown);
+        return () => document.removeEventListener('mousedown', onDown);
+      }, [cardMenuOpen]);
 
       const load = React.useCallback(async () => {
         try {
@@ -3423,7 +3920,7 @@ window.__ModuleLoader__.load({
           if (!json.ok) throw new Error(json.error || '加载失败');
           setData(json);
           const s = json.settings || {};
-          setForm({
+          const nextForm = {
             persona: s.persona || '',
             obEnabled: !!s.onebot?.enabled,
             obMode: s.onebot?.mode || 'forward',
@@ -3447,6 +3944,24 @@ window.__ModuleLoader__.load({
             groupFishGuardEnabled: s.onebot?.group_fish_guard_enabled !== false,
             groupSpamCmdFilterEnabled: s.onebot?.group_spam_cmd_filter_enabled !== false,
             groupRelayEnabled: s.onebot?.group_relay_enabled !== false,
+            groupEnergyEnabled: s.onebot?.group_energy_enabled !== false,
+            groupTurnGuardEnabled: s.onebot?.group_turn_guard_enabled !== false,
+            wxEnabled: s.wechat?.enabled === true,
+            wxSelfName: s.wechat?.self_name || '',
+            wxOwnerName: s.wechat?.owner_name || '',
+            wxMergeOwnerToQq: s.wechat?.merge_owner_to_qq !== false,
+            wxAllowAllPrivate: s.wechat?.allow_all_private !== false,
+            wxAllowedPrivateNames: (s.wechat?.allowed_private_names || []).join(', '),
+            wxBlockedPrivateNames: (s.wechat?.blocked_private_names || []).join(', '),
+            wxGroupEnabled: s.wechat?.group_enabled !== false,
+            wxAllowAllGroups: s.wechat?.allow_all_groups !== false,
+            wxAllowedGroupNames: (s.wechat?.allowed_group_names || []).join(', '),
+            wxBlockedGroupNames: (s.wechat?.blocked_group_names || []).join(', '),
+            wxPollIntervalMs: s.wechat?.poll_interval_ms ?? 1000,
+            wxReadImages: s.wechat?.read_images !== false,
+            wxSendStickers: s.wechat?.send_stickers !== false,
+            wxAlwaysKeepVdisplay: s.wechat?.always_keep_vdisplay !== false,
+            wxKeepHome: s.wechat?.keep_wechat_home !== false,
             agentPresetId: s.chat?.agent_preset_id || 'chat',
             city: s.life?.city || '北京',
             sleepStart: s.life?.sleep_hour ?? s.life?.sleep_start_hour ?? 23,
@@ -3479,6 +3994,14 @@ window.__ModuleLoader__.load({
             qzoneAutoComment: s.qq_social?.qzone_auto_comment_owner === true,
             ttsEnabled: s.tts?.enabled !== false,
             ttsApiBase: s.tts?.api_base || 'http://127.0.0.1:9880',
+            ttsBreezeEnabled: s.tts?.breeze_enabled === true,
+            ttsBreezeApiBase: s.tts?.breeze_api_base || 'https://api.breeze.blue',
+            ttsBreezeModelId: s.tts?.breeze_model_id || 'breeze-tts-2.6',
+            ttsBreezeVoiceId: s.tts?.breeze_voice_id || '',
+            ttsBreezeAutoInstructions: s.tts?.breeze_auto_instructions !== false,
+            ttsBreezeDefaultInstructions: s.tts?.breeze_default_instructions || '',
+            ttsBreezeTimeoutMs: s.tts?.breeze_timeout_ms ?? 20000,
+            ttsBreezeFallbackLocal: s.tts?.breeze_fallback_local !== false,
             ttsPrivate: s.tts?.allow_in_private !== false,
             ttsGroup: s.tts?.allow_in_group !== false,
             ttsAutoVoice: s.tts?.auto_voice_enabled === true,
@@ -3522,6 +4045,10 @@ window.__ModuleLoader__.load({
             segmentGapMs: s.chat?.segment_gap_ms ?? 1000,
             segmentMaxParts: s.chat?.segment_max_parts ?? 4,
             pokeEnabled: s.chat?.poke_enabled !== false,
+            preReplyReactionEnabled: s.chat?.pre_reply_reaction_enabled === true,
+            preReplyReactionMode: s.chat?.pre_reply_reaction_mode || 'emotional_keep',
+            emotionEngineEnabled: s.chat?.emotion_engine_enabled !== false,
+            peopleAlignEnabled: s.chat?.people_align_enabled !== false,
             pureCompanionTools: s.chat?.pure_companion_tools === true,
             crossGroupToPrivate: s.chat?.cross_group_to_private !== false,
             dynamicContextBudget: s.chat?.dynamic_context_budget ?? 1400,
@@ -3529,6 +4056,7 @@ window.__ModuleLoader__.load({
             compThresholdPct: Math.round((s.chat?.compaction?.thresholdRatio ?? 0.12) * 10000) / 100,
             compRetainTokens: s.chat?.compaction?.retainTokens ?? 15000,
             compMaxTokens: s.chat?.compaction?.maxTokens ?? 6000,
+            autoScheduleEnabled: s.life?.auto_schedule_enabled !== false,
             autoDiaryEnabled: s.life?.auto_diary_enabled !== false,
             autoDreamEnabled: s.life?.auto_dream_enabled !== false,
             sleepRestGate: s.life?.sleep_rest_gate_enabled === true,
@@ -3539,8 +4067,11 @@ window.__ModuleLoader__.load({
             preFirstTokenSteering: s.chat?.pre_first_token_steering_enabled !== false,
             passiveCadenceGuard: s.chat?.passive_cadence_guard_enabled !== false,
             recallVaultEnabled: s.chat?.recall_vault_enabled !== false,
+            memoryAutoSummaryEnabled: s.memory?.auto_summary_enabled !== false,
             recentFactGuardEnabled: s.memory?.recent_fact_guard_enabled !== false,
             habitNotebookEnabled: s.memory?.habit_notebook_enabled !== false,
+            gengwikiAutoInject: s.gengwiki?.auto_inject !== false,
+            purposeEngineEnabled: s.proactive?.purpose_engine_enabled !== false,
             antiBrainwashEnabled: s.learning?.anti_brainwash_enabled !== false,
             antiBrainwashMinOcc: s.learning?.anti_brainwash_min_occurrences ?? 3,
             antiBrainwashMinDays: s.learning?.anti_brainwash_min_days ?? 30,
@@ -3569,6 +4100,7 @@ window.__ModuleLoader__.load({
             visionApiKey: s.perception?.vision_api_key || '',
             visionModel: s.perception?.vision_model || '',
             phoneEnabled: s.phone?.enabled === true,
+            phoneActionGateEnabled: s.phone?.action_gate_enabled !== false,
             phoneAdbPath: s.phone?.adb_path || 'adb',
             phoneSerial: s.phone?.serial || '127.0.0.1:5555',
             phoneAlwaysMount: s.phone?.always_mount === true,
@@ -3624,7 +4156,9 @@ window.__ModuleLoader__.load({
             biliDmAllowedUids: (s.bilibili?.dm_allowed_uids || []).join(', '),
             biliWriteDaily: s.bilibili?.limits?.write_daily ?? 10,
             biliCoinDaily: s.bilibili?.limits?.coin_daily ?? 2,
-          });
+          };
+          setForm(nextForm);
+          setSavedForm(nextForm);
           const ownerProf = (json.profiles || []).find(p => p.target_qq === s.onebot?.owner_qq) || (json.profiles || [])[0];
           if (ownerProf) {
             setPortraitCall(ownerProf.preferred_call || '主人');
@@ -3654,7 +4188,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(body || {}),
           });
           const json = await res.json();
-          if (!json.ok) throw new Error(json.error || '请求失败');
+          if (!json.ok) throw new Error(json.error || json.reason || '请求失败');
           const compactExtra = json.result?.before_tokens !== undefined ? `上下文 ${json.result.before_tokens} → ${json.result.after_tokens} tokens` : '';
           const rawSummary = typeof json.result?.summary === 'string' ? json.result.summary.slice(0, 120) : '';
           const extra = compactExtra || rawSummary || json.result?.reason || (json.result?.sent ? '已发送' : '');
@@ -3667,6 +4201,12 @@ window.__ModuleLoader__.load({
         } finally {
           setSaving(false);
         }
+      };
+
+      const numOr = (val, fb) => {
+        if (val === '' || val === null || val === undefined) return fb;
+        const n = Number(val);
+        return Number.isFinite(n) ? n : fb;
       };
 
       const saveSettings = () => postApi('/settings', {
@@ -3694,6 +4234,26 @@ window.__ModuleLoader__.load({
           group_fish_guard_enabled: form.groupFishGuardEnabled,
           group_spam_cmd_filter_enabled: form.groupSpamCmdFilterEnabled,
           group_relay_enabled: form.groupRelayEnabled,
+          group_energy_enabled: form.groupEnergyEnabled,
+          group_turn_guard_enabled: form.groupTurnGuardEnabled,
+        },
+        wechat: {
+          enabled: form.wxEnabled,
+          self_name: String(form.wxSelfName || '').trim(),
+          owner_name: String(form.wxOwnerName || '').trim(),
+          merge_owner_to_qq: form.wxMergeOwnerToQq,
+          allow_all_private: form.wxAllowAllPrivate,
+          allowed_private_names: String(form.wxAllowedPrivateNames || '').split(/[,，\n]+/).map(x => x.trim()).filter(Boolean),
+          blocked_private_names: String(form.wxBlockedPrivateNames || '').split(/[,，\n]+/).map(x => x.trim()).filter(Boolean),
+          group_enabled: form.wxGroupEnabled,
+          allow_all_groups: form.wxAllowAllGroups,
+          allowed_group_names: String(form.wxAllowedGroupNames || '').split(/[,，\n]+/).map(x => x.trim()).filter(Boolean),
+          blocked_group_names: String(form.wxBlockedGroupNames || '').split(/[,，\n]+/).map(x => x.trim()).filter(Boolean),
+          poll_interval_ms: Math.max(1000, Number(form.wxPollIntervalMs) || 1000),
+          read_images: form.wxReadImages,
+          send_stickers: form.wxSendStickers,
+          always_keep_vdisplay: form.wxAlwaysKeepVdisplay,
+          keep_wechat_home: form.wxKeepHome,
         },
         life: {
           city: form.city.trim() || '北京',
@@ -3706,6 +4266,7 @@ window.__ModuleLoader__.load({
           quiet_end_hour: Number(form.quietEnd),
           energy_decay_per_hour: Number(form.energyDecay) || 2.5,
           energy_recover_sleep_per_hour: Number(form.energyRecover) || 11,
+          auto_schedule_enabled: form.autoScheduleEnabled,
           auto_diary_enabled: form.autoDiaryEnabled,
           auto_dream_enabled: form.autoDreamEnabled,
           sleep_rest_gate_enabled: form.sleepRestGate,
@@ -3741,18 +4302,30 @@ window.__ModuleLoader__.load({
         tts: {
           enabled: form.ttsEnabled,
           api_base: form.ttsApiBase.trim() || 'http://127.0.0.1:9880',
+          breeze_enabled: form.ttsBreezeEnabled,
+          breeze_api_base: String(form.ttsBreezeApiBase || 'https://api.breeze.blue').trim() || 'https://api.breeze.blue',
+          breeze_model_id: String(form.ttsBreezeModelId || 'breeze-tts-2.6').trim() || 'breeze-tts-2.6',
+          breeze_voice_id: String(form.ttsBreezeVoiceId || '').trim(),
+          breeze_auto_instructions: form.ttsBreezeAutoInstructions,
+          breeze_default_instructions: String(form.ttsBreezeDefaultInstructions || '').trim(),
+          breeze_timeout_ms: Math.max(5000, Math.min(60000, numOr(form.ttsBreezeTimeoutMs, 20000))),
+          breeze_fallback_local: form.ttsBreezeFallbackLocal,
           allow_in_private: form.ttsPrivate,
           allow_in_group: form.ttsGroup,
           auto_voice_enabled: form.ttsAutoVoice,
           private_probability: Math.max(0, Math.min(1, Number(form.ttsPrivProb) || 0)),
           group_probability: Math.max(0, Math.min(1, Number(form.ttsGroupProb) || 0)),
           also_send_text: form.ttsAlsoText,
-          max_chars: Math.max(20, Math.min(240, Number(form.ttsMaxChars) || 100)),
-          cooldown_seconds: Math.max(0, Number(form.ttsCooldown) || 30),
+          max_chars: Math.max(20, Math.min(240, numOr(form.ttsMaxChars, 100))),
+          cooldown_seconds: Math.max(0, numOr(form.ttsCooldown, 30)),
         },
         memory: {
+          auto_summary_enabled: form.memoryAutoSummaryEnabled,
           recent_fact_guard_enabled: form.recentFactGuardEnabled,
           habit_notebook_enabled: form.habitNotebookEnabled,
+        },
+        gengwiki: {
+          auto_inject: form.gengwikiAutoInject,
         },
         learning: {
           auto_adopt_enabled: form.autoAdoptLearning,
@@ -3793,6 +4366,7 @@ window.__ModuleLoader__.load({
           idle_learn_enabled: form.idleLearnEnabled,
           exploration_enabled: form.explorationEnabled,
           weather_shift_alert_enabled: form.weatherShiftAlert,
+          purpose_engine_enabled: form.purposeEngineEnabled,
           group_warm_enabled: form.groupWarmEnabled,
           group_warm_idle_minutes: Math.max(10, Number(form.groupWarmIdleMinutes) || 120),
           group_warm_cooldown_minutes: Math.max(15, Number(form.groupWarmCooldownMinutes) || 180),
@@ -3812,9 +4386,19 @@ window.__ModuleLoader__.load({
           segment_gap_ms: Math.max(0, Math.min(10000, Number(form.segmentGapMs) || 0)),
           segment_max_parts: Math.max(1, Math.min(8, Number(form.segmentMaxParts) || 4)),
           poke_enabled: form.pokeEnabled,
+          pre_reply_reaction_enabled: form.preReplyReactionEnabled,
+          pre_reply_reaction_mode: form.preReplyReactionMode || 'emotional_keep',
+          emotion_engine_enabled: form.emotionEngineEnabled,
+          people_align_enabled: form.peopleAlignEnabled,
           pure_companion_tools: form.pureCompanionTools,
           cross_group_to_private: form.crossGroupToPrivate,
-          dynamic_context_budget: Math.max(500, Math.min(2600, Number(form.dynamicContextBudget) || 1400)),
+          dynamic_context_budget: Math.max(500, Math.min(2600, numOr(form.dynamicContextBudget, 1400))),
+          compaction: {
+            enabled: !!form.compEnabled,
+            thresholdRatio: Math.max(0.03, Math.min(0.8, numOr(form.compThresholdPct, 12) / 100)),
+            retainTokens: Math.max(1000, Math.min(120000, numOr(form.compRetainTokens, 15000))),
+            maxTokens: Math.max(500, Math.min(16384, numOr(form.compMaxTokens, 6000))),
+          },
           replacement_rules: String(form.replacementRulesText || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
             const idx = line.indexOf('=>');
             if (idx < 0) return { find: line, replace: '', regex: false };
@@ -3838,6 +4422,7 @@ window.__ModuleLoader__.load({
         },
         phone: {
           enabled: form.phoneEnabled,
+          action_gate_enabled: form.phoneActionGateEnabled,
           adb_path: String(form.phoneAdbPath || 'adb').trim() || 'adb',
           serial: String(form.phoneSerial || '127.0.0.1:5555').trim(),
           always_mount: form.phoneAlwaysMount,
@@ -3902,8 +4487,8 @@ window.__ModuleLoader__.load({
             dm_monitor: form.biliPermDmMonitor,
           },
           limits: {
-            write_daily: Math.max(1, Number(form.biliWriteDaily) || 10),
-            coin_daily: Math.max(0, Number(form.biliCoinDaily) || 2),
+            write_daily: Math.max(1, numOr(form.biliWriteDaily, 10)),
+            coin_daily: Math.max(0, numOr(form.biliCoinDaily, 2)),
           },
         },
       }, '保存配置');
@@ -4014,10 +4599,10 @@ window.__ModuleLoader__.load({
       }, [memKindFilter, memSearch, memPageSize]);
 
       React.useEffect(() => {
-        if (mod === 'persona' && (subMap.persona || 'core') === 'memory') {
+        if (mod === 'memory' && (subMap.memory || 'items') === 'items') {
           loadMemoriesPage({ kind: memKindFilter, q: memSearch, page: 1, pageSize: memPageSize });
         }
-      }, [mod, subMap.persona, memKindFilter, memPageSize]);
+      }, [mod, subMap.memory, memKindFilter, memPageSize]);
 
       const loadQqCustomFaces = async () => {
         setSaving(true);
@@ -4089,13 +4674,30 @@ window.__ModuleLoader__.load({
           )
         );
       };
+      const advancedDrawer = (title, keysOrBools, children, { subtitle = '', defaultOpen = false } = {}) => {
+        const list = Array.isArray(keysOrBools) ? keysOrBools : [];
+        const onCount = list.reduce((sum, item) => sum + ((typeof item === 'string' ? !!form[item] : !!item) ? 1 : 0), 0);
+        return h('details', { className: 'df-adv-drawer', open: defaultOpen ? true : undefined },
+          h('summary', { className: 'df-adv-summary' },
+            h('div', { style: { minWidth: 0 } },
+              h('span', null, title),
+              subtitle && h('span', { style: { marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: theme.sub } }, subtitle)
+            ),
+            h('span', { className: 'df-adv-meta' },
+              list.length > 0 && h('span', { className: 'df-adv-count' + (onCount > 0 ? ' is-lit' : '') }, `已开 ${onCount} / ${list.length}`),
+              h('span', { className: 'df-adv-chevron', 'aria-hidden': 'true' }, '▸')
+            )
+          ),
+          h('div', { className: 'df-adv-body' }, children)
+        );
+      };
       const gridCols = (desktopCols) => ({ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : desktopCols, gap: 12 });
       const progressBar = (pct, color) => h('div', {
         style: { height: 6, borderRadius: 999, background: theme.bg, border: '1px solid ' + theme.border, overflow: 'hidden', marginTop: 8 },
       }, h('div', {
         style: {
           width: Math.max(0, Math.min(100, pct)) + '%', height: '100%', borderRadius: 999,
-          background: color || theme.accent, transition: 'width .3s cubic-bezier(.4,0,.2,1)',
+          background: color || theme.accent, transition: 'width .28s var(--df-ease-out)',
         },
       }));
 
@@ -4115,7 +4717,11 @@ window.__ModuleLoader__.load({
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
                 h('strong', null, '24 小时作息时间轴'),
-                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } }, badge('睡眠', '#6366f1'), badge('🟨 午休', theme.warn), badge('🟩 清醒', theme.ok))
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  badge(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } }, h('span', { style: { width: 6, height: 6, borderRadius: 999, background: '#6366f1' } }), '睡眠'), '#6366f1'),
+                  badge(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } }, h('span', { style: { width: 6, height: 6, borderRadius: 999, background: theme.warn } }), '午休'), theme.warn),
+                  badge(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } }, h('span', { style: { width: 6, height: 6, borderRadius: 999, background: theme.ok } }), '清醒'), theme.ok)
+                )
               ),
               h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(24, minmax(0, 1fr))', gap: 2, marginBottom: 8 } },
                 Array.from({ length: 24 }, (_, hr) => {
@@ -4148,21 +4754,24 @@ window.__ModuleLoader__.load({
                 field('清醒精力衰减 · 点/小时', h('input', { style: inputStyle, type: 'number', step: 0.5, value: form.energyDecay, onChange: e => patchForm('energyDecay', e.target.value) })),
                 field('睡眠精力恢复 · 点/小时', h('input', { style: inputStyle, type: 'number', value: form.energyRecover, onChange: e => patchForm('energyRecover', e.target.value) }))
               ),
-              checkRow('启用午休小憩窗口', 'napEnabled'),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 4 } },
+                checkRow('启用午休小憩窗口', 'napEnabled'),
+                checkRow('每日自动生成节目单', 'autoScheduleEnabled', '早晨自动规划今日作息与小活动'),
+                checkRow('自动晚安日记', 'autoDiaryEnabled'),
+                checkRow('自动清晨梦境', 'autoDreamEnabled', '醒来时生成一段带回味感的小梦境')
+              ),
               form.napEnabled && h('div', { style: gridCols('1fr 1fr') },
                 field('午休开始小时', h('input', { style: inputStyle, type: 'number', min: 0, max: 23, value: form.napStart, onChange: e => patchForm('napStart', e.target.value) })),
                 field('午休结束小时', h('input', { style: inputStyle, type: 'number', min: 0, max: 23, value: form.napEnd, onChange: e => patchForm('napEnd', e.target.value) }))
               ),
-              checkRow('启用自动晚安日记', 'autoDiaryEnabled'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
-                checkRow('睡眠回复闸门 (P3)', 'sleepRestGate', '睡着时非急事延后或带困意轻答；硬危机 100% 穿透'),
-                checkRow('忙碌回复闸门 (P5)', 'busyReplyGate', '日程忙碌时段简短先应一声，硬危机 100% 穿透'),
-                checkRow('中国法定节假日与调休联动 (P6)', 'cnHolidaySync'),
-                checkRow('启用成长技能树统计 (P10)', 'growthTreeEnabled', '纯程序记录，绝不往 Prompt 塞数值'),
-                checkRow('启用自主书架与艾宾浩斯回忆 (P11)', 'bookshelfEnabled', '书 5 天 / 梦 1.8 天自然遗忘曲线')
-              ),
-              h('div', { style: { marginTop: 10 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存作息与生活开关')
+              advancedDrawer('高级生活与节律开关', ['sleepRestGate', 'busyReplyGate', 'cnHolidaySync', 'growthTreeEnabled', 'bookshelfEnabled'],
+                h('div', { style: gridCols('1fr 1fr') },
+                  checkRow('睡眠回复闸门', 'sleepRestGate', '睡着时非急事延后或带困意轻答，急事 100% 穿透'),
+                  checkRow('忙碌回复闸门', 'busyReplyGate', '日程忙碌时段简短先应一声，急事 100% 穿透'),
+                  checkRow('中国法定节假日与调休联动', 'cnHolidaySync', '自动识别周末、节假日与调休工作日'),
+                  checkRow('成长技能树统计', 'growthTreeEnabled', '纯程序记录成长经验，绝不往 Prompt 塞数值'),
+                  checkRow('自主书架与遗忘回忆', 'bookshelfEnabled', '按艾宾浩斯遗忘曲线自然回味书本与梦境')
+                )
               )
             ),
             (() => {
@@ -4171,7 +4780,7 @@ window.__ModuleLoader__.load({
               return h('div', { style: gridCols(isMobile ? '1fr' : '1fr 1fr') },
                 h('div', { style: cardStyle },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
-                    h('strong', null, '🌱 角色成长技能树 (P10)'),
+                    h('strong', null, '角色成长技能树'),
                     badge(`总经验 ${g.totalXp || 0}`, theme.accent)
                   ),
                   ...(g.branches || []).map(b => h('div', { key: b.id, style: { marginBottom: 8 } },
@@ -4187,8 +4796,8 @@ window.__ModuleLoader__.load({
                 ),
                 h('div', { style: cardStyle },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 } },
-                    h('strong', null, '📚 自主书架与艾宾浩斯回忆 (P11)'),
-                    h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bookshelf/read', {}, '翻读下一节') }, '📖 翻读下一节')
+                    h('strong', null, '自主书架与遗忘回忆'),
+                    h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bookshelf/read', {}, '翻读下一节') }, '翻读下一节')
                   ),
                   h('div', { style: { ...gridCols('1.2fr 0.9fr 0.6fr auto'), gap: 6, marginBottom: 10 } },
                     h('input', { style: inputStyle, placeholder: '书名', value: bookTitle, onChange: e => setBookTitle(e.target.value) }),
@@ -4213,248 +4822,24 @@ window.__ModuleLoader__.load({
           );
         }
 
-        if (curSub === 'perception') {
-          const exp = data?.tier_telemetry?.exploration || { queued: 0, done: 0, shared: 0, items: [] };
-          return h('div', null,
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
-                h('strong', null, '天气、RSS 与多模态感官总控'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/weather/refresh', {}, '刷新天气') }, '刷新天气')
-              ),
-              h('div', { style: { fontSize: 12.5, marginBottom: 10, color: theme.sub } },
-                data?.weather ? `实况 ${data.weather.city}：${data.weather.text} ${data.weather.temp_c}°C · ${data.weather.source}` : '尚未拉取实况天气'
-              ),
-              h('div', { style: gridCols('1fr 1fr') },
-                field('所在城市', h('input', { style: inputStyle, value: form.city, onChange: e => patchForm('city', e.target.value) })),
-                field('天气源', h('select', { style: inputStyle, value: form.weatherProvider, onChange: e => patchForm('weatherProvider', e.target.value) },
-                  h('option', { value: 'openmeteo' }, 'Open-Meteo'), h('option', { value: 'qweather' }, '和风天气 QWeather')
-                )),
-                field('RSS 地址', h('input', { style: inputStyle, value: form.newsRss, onChange: e => patchForm('newsRss', e.target.value) })),
-                field('识别副本最大边长 · px (S12)', h('input', { style: inputStyle, type: 'number', min: 512, max: 2048, step: 128, value: form.visionMaxDim, onChange: e => patchForm('visionMaxDim', e.target.value) }))
-              ),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
-                checkRow('允许安全读取公开网页', 'webFetchEnabled'),
-                checkRow('天气剧变 / 灾害预警主动关心 (P23)', 'weatherShiftAlert'),
-                checkRow('入站图片预打标触发记忆召回 (S1)', 'mediaSenseEnabled', '纯图或短句配图也能触发记忆/黑话/梗Wiki召回'),
-                checkRow('GIF 动图 4 帧时序拼图理解 (P67)', 'gifStoryboardEnabled', '不再只看静止第 1 帧'),
-                checkRow('原图留底 + 压缩识别副本分离 (S12)', 'visionCompressEnabled', '大图自动压缩再送 VLM，大幅省视觉 Token'),
-                checkRow('QQ 办公文档自动解析 (P69)', 'officeDocParseEnabled', '支持 .pdf / .docx / .xlsx / .pptx 正文预览'),
-                checkRow('启用目标驱动后台自主探索 (P26)', 'explorationEnabled')
-              ),
-              h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 8 } },
-                field('独立识图 API Base（留空复用手机视觉）', h('input', { style: inputStyle, placeholder: '留空自动复用手机子代理视觉配置', value: form.visionApiBase, onChange: e => patchForm('visionApiBase', e.target.value) })),
-                field('独立识图模型名', h('input', { style: inputStyle, placeholder: '如 hy4flash / qwen-vl', value: form.visionModel, onChange: e => patchForm('visionModel', e.target.value) })),
-                field('独立识图 API Key', h('input', { style: inputStyle, type: 'password', value: form.visionApiKey, onChange: e => patchForm('visionApiKey', e.target.value) }))
-              ),
-              h('div', { style: { marginTop: 10 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存感知与多模态设置')
+        if (curSub === 'diary') {
+          return h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+              h('strong', null, '日记与清晨梦境'),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/diaries/auto', { kind: 'diary' }, '生成今日晚安日记') }, '写今日日记'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/diaries/auto', { kind: 'dream' }, '生成清晨梦境') }, '记清晨梦境')
               )
             ),
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
-                h('strong', null, `🧭 目标驱动后台自主探索 (P26) · 待查 ${exp.queued || 0} / 待聊 ${exp.done || 0}`),
-                h('button', { style: btnStyle(false), disabled: saving || !(exp.queued > 0), onClick: () => postApi('/exploration/run', {}, '执行 1 次后台兴趣探索') }, '🔍 立即探索 1 个主题')
-              ),
-              h('div', { style: { ...gridCols('1fr auto'), gap: 8, marginBottom: 10 } },
-                h('input', { style: inputStyle, placeholder: '添加想让大肥鱼偷偷查资料的兴趣主题（如：京都赏樱、某部新番）...', value: exploreInput, onChange: e => setExploreInput(e.target.value) }),
-                h('button', { style: btnStyle(true), disabled: saving || !exploreInput.trim(), onClick: async () => { const r = await postApi('/exploration/add', { topic: exploreInput.trim() }, '添加探索主题'); if (r?.ok) setExploreInput(''); } }, '加入探索队列')
-              ),
-              ...(exp.items || []).map(it => h('div', { key: it.id, style: { padding: '7px 10px', marginBottom: 6, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 } },
-                  h('span', null, h('strong', null, it.topic), ' ', badge(it.status === 'queued' ? '待调研' : it.status === 'done' ? '已查好待聊' : '已分享', it.status === 'done' ? theme.ok : theme.sub)),
-                  h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/exploration/delete', { id: it.id }, '删除探索主题') }, '删')
-                ),
-                it.findings && h('div', { style: { color: theme.sub, marginTop: 4 } }, it.findings)
-              )),
-              !(exp.items || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无探索主题，可在上方手动添加或由记忆/纪念日自动种草。')
-            )
-          );
-        }
-
-        if (curSub === 'phone') {
-          const runPhoneProbe = async () => {
-            setSaving(true);
-            try {
-              const res = await fetch(`${API}/phone/probe`, { method: 'POST' });
-              const json = await res.json();
-              setPhoneProbe(json);
-              setMsg(json.ok ? `本地 ADB 已连接：${json.serial}` : `探测失败：${json.error || '未连接'}`);
-            } catch (err) {
-              setPhoneProbe({ ok: false, error: String(err?.message || err) });
-            } finally { setSaving(false); }
-          };
-          const runPhoneObserve = async () => {
-            setSaving(true);
-            try {
-              const res = await fetch(`${API}/phone/action`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'observe', screenshot: true }),
-              });
-              const json = await res.json();
-              setPhoneSnap(json);
-              setMsg(json.ok ? `已抓取屏幕 · ${json.elements_count || 0} 个界面元素` : `抓取失败：${json.reason || json.error || '未知错误'}`);
-              load();
-            } catch (err) {
-              setMsg('抓取屏幕失败：' + String(err?.message || err));
-            } finally { setSaving(false); }
-          };
-          const refreshPhoneSubagent = async () => {
-            try {
-              const [stRes, frRes] = await Promise.all([
-                fetch(`${API}/phone/subagent/status`, { cache: 'no-store' }),
-                fetch(`${API}/phone/subagent/frame`, { cache: 'no-store' }),
-              ]);
-              const stJson = await stRes.json();
-              const frJson = await frRes.json();
-              if (stJson?.ok) setPhoneSubStatus(stJson);
-              if (frJson?.ok) setPhoneSubFrame(frJson.frame || null);
-            } catch (err) {
-              setMsg('读取子 Agent 状态失败：' + String(err?.message || err));
-            }
-          };
-          const startPhoneSubTask = async () => {
-            if (!phoneTaskGoal.trim()) return;
-            setSaving(true);
-            try {
-              const res = await fetch(`${API}/phone/subagent/start`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ goal: phoneTaskGoal.trim(), app: phoneTaskApp.trim() }),
-              });
-              const json = await res.json();
-              setMsg(json.ok ? `已派发后台虚拟屏任务：${json.task_id}` : `派发失败：${json.reason || json.error || '未知错误'}`);
-              if (json.ok) setPhoneTaskGoal('');
-              await refreshPhoneSubagent();
-            } catch (err) {
-              setMsg('派发失败：' + String(err?.message || err));
-            } finally { setSaving(false); }
-          };
-          const cancelPhoneSubTask = async () => {
-            setSaving(true);
-            try {
-              const res = await fetch(`${API}/phone/subagent/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-              const json = await res.json();
-              setMsg(json.ok ? '已取消后台手机任务' : `取消失败：${json.reason || json.error}`);
-              await refreshPhoneSubagent();
-            } finally { setSaving(false); }
-          };
-          const subSummary = phoneSubStatus || data?.phone_subagent || {};
-          const activeSubTask = subSummary.active_task || null;
-          const recentSubTasks = subSummary.recent_tasks || [];
-          const recentPhone = data?.phone_status?.recent_actions || [];
-          return h('div', null,
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                h('strong', null, '本地 ADB 手机操控'),
-                badge(form.phoneEnabled ? '已启用 · 仅主人私聊' : '未启用', form.phoneEnabled ? theme.ok : theme.sub)
-              ),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
-                checkRow('启用本地 ADB 手机操控', 'phoneEnabled'),
-                checkRow('常驻挂载工具 · 关闭则按关键词触发防稀释', 'phoneAlwaysMount'),
-                checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive'),
-                field('每分钟最大操作次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 120, value: form.phoneMaxActionsPerMin, onChange: e => patchForm('phoneMaxActionsPerMin', e.target.value) })),
-                field('ADB 可执行文件路径', h('input', { style: inputStyle, value: form.phoneAdbPath, onChange: e => patchForm('phoneAdbPath', e.target.value), placeholder: 'adb' })),
-                field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '172.28.0.1:5555' })),
-                field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mobileqq, tv.danmaku.bili, com.baidu.tieba' })),
-                field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) }))
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存手机操控配置'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneProbe }, '探测本地 ADB 连接'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/phone/action', { action: 'wake' }, '唤醒屏幕') }, '亮屏唤醒'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneObserve }, '抓取主屏预览')
-              ),
-              phoneProbe && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
-                phoneProbe.ok
-                  ? `已连接 ${phoneProbe.serial} · 分辨率 ${phoneProbe.screen?.width}×${phoneProbe.screen?.height} · 电源 ${phoneProbe.wakefulness} · 前台 ${phoneProbe.foreground}`
-                  : `未连接：${phoneProbe.error || '请确认本地 ADB 服务已开启'}`
-              )
+            h('div', { style: { ...gridCols('120px 1fr auto'), marginTop: 10, marginBottom: 10 } },
+              h('select', { style: inputStyle, value: newDiaryKind, onChange: e => setNewDiaryKind(e.target.value) }, h('option', { value: 'diary' }, '日记'), h('option', { value: 'dream' }, '梦境'), h('option', { value: 'creation' }, '创作')),
+              h('input', { style: inputStyle, placeholder: '手动记录一段日记或梦境...', value: newDiaryText, onChange: e => setNewDiaryText(e.target.value) }),
+              h('button', { style: btnStyle(true), disabled: saving || !newDiaryText.trim(), onClick: async () => { await postApi('/diaries', { kind: newDiaryKind, content: newDiaryText.trim() }, '写入日记'); setNewDiaryText(''); } }, '写入')
             ),
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                h('strong', null, '后台虚拟屏子 Agent · 独立视觉模型'),
-                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                  badge(form.phoneScreenOffMode ? '息屏无打扰模式' : '普通虚拟屏', theme.accent),
-                  badge(form.phoneVisionModel ? `视觉模型：${form.phoneVisionModel}` : '未填视觉模型', form.phoneVisionModel ? theme.ok : theme.warn)
-                )
-              ),
-              h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 4, lineHeight: 1.6 } },
-                '参考 DSH-Go 不打扰模式：通过 app_process64 创建独立无头虚拟屏，息屏时保持物理 OLED 黑屏运行、任务完成后自动恢复休眠；由独立视觉模型多步自主执行，不阻塞或污染大肥鱼主聊天。'
-              ),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
-                checkRow('启用后台虚拟屏子 Agent (dafeiyu_phone_task)', 'phoneSubagentEnabled'),
-                checkRow('息屏后台运行 · 保持物理屏黑屏并在结束后恢复休眠', 'phoneScreenOffMode'),
-                checkRow('任务完成后主动通过 QQ 汇报结果', 'phoneNotifyComplete'),
-                field('视觉模型名称 (Model ID)', h('input', { style: inputStyle, value: form.phoneVisionModel, onChange: e => patchForm('phoneVisionModel', e.target.value), placeholder: '如 qwen2.5-vl-72b / gpt-4o / gemini-2.5-flash' })),
-                field('视觉模型 API Base URL (OpenAI 兼容)', h('input', { style: inputStyle, value: form.phoneVisionBase, onChange: e => patchForm('phoneVisionBase', e.target.value), placeholder: 'http://127.0.0.1:3020/v1 或外部 VLM 地址' })),
-                field('视觉模型 API Key', h('input', { style: inputStyle, type: 'password', value: form.phoneVisionKey, onChange: e => patchForm('phoneVisionKey', e.target.value), placeholder: '填写对应接口 Key' })),
-                field('单任务最大步数 (3~30)', h('input', { style: inputStyle, type: 'number', min: 3, max: 30, value: form.phoneMaxSteps, onChange: e => patchForm('phoneMaxSteps', e.target.value) })),
-                field('任务超时时间 · 秒 (30~600)', h('input', { style: inputStyle, type: 'number', min: 30, max: 600, value: form.phoneTaskTimeoutSec, onChange: e => patchForm('phoneTaskTimeoutSec', e.target.value) })),
-                field('虚拟屏宽 × 高 (推荐 720 × 1600)', h('div', { style: { display: 'flex', gap: 6 } },
-                  h('input', { style: inputStyle, type: 'number', min: 360, max: 1440, value: form.phoneDisplayWidth, onChange: e => patchForm('phoneDisplayWidth', e.target.value) }),
-                  h('input', { style: inputStyle, type: 'number', min: 640, max: 3200, value: form.phoneDisplayHeight, onChange: e => patchForm('phoneDisplayHeight', e.target.value) })
-                ))
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存子 Agent 与视觉模型配置'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: refreshPhoneSubagent }, '刷新子 Agent 状态与画面'),
-                activeSubTask && h('button', { style: btnStyle(false, true), disabled: saving, onClick: cancelPhoneSubTask }, '急停当前后台任务')
-              ),
-              h('div', { style: { ...gridCols('2fr 1fr auto'), marginTop: 12, paddingTop: 12, borderTop: '1px dashed ' + theme.border } },
-                h('input', { style: inputStyle, placeholder: '测试派发后台任务，如：打开B站看看首页前三条视频标题', value: phoneTaskGoal, onChange: e => setPhoneTaskGoal(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: '初始应用（可选：B站/贴吧/QQ/设置）', value: phoneTaskApp, onChange: e => setPhoneTaskApp(e.target.value) }),
-                h('button', { style: btnStyle(true), disabled: saving || !phoneTaskGoal.trim(), onClick: startPhoneSubTask }, '后台派单')
-              ),
-              activeSubTask && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.soft, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
-                h('strong', null, `正在运行：${activeSubTask.goal}`), ' ',
-                badge(`第 ${activeSubTask.step}/${activeSubTask.max_steps} 步`, theme.accent), ' ',
-                activeSubTask.physical_screen_off && badge('物理屏保持黑屏', theme.ok),
-                ...(activeSubTask.steps || []).slice(-5).map((st, idx) => h('div', { key: idx, style: { color: theme.sub, marginTop: 3 } },
-                  `#${st.step} [${st.action}] ${st.detail}`
-                ))
-              ),
-              phoneSubFrame?.dataUrl && h('div', { style: { marginTop: 12, ...gridCols('220px 1fr'), alignItems: 'start' } },
-                h('img', { src: phoneSubFrame.dataUrl, alt: '后台虚拟屏最新画面', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } }),
-                h('div', { style: { fontSize: 12, color: theme.sub, lineHeight: 1.7 } },
-                  h('div', null, h('strong', { style: { color: theme.text } }, '后台虚拟屏最新截帧')),
-                  h('div', null, `任务：${phoneSubFrame.taskId} · 第 ${phoneSubFrame.step} 步`),
-                  h('div', null, `分辨率：${phoneSubFrame.width}×${phoneSubFrame.height} · 识别到 ${phoneSubFrame.elementsCount || 0} 个无障碍控件`),
-                  h('div', null, `抓取时间：${fmtTime(phoneSubFrame.at)}`)
-                )
-              ),
-              recentSubTasks.length > 0 && h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
-                h('strong', { style: { fontSize: 12.5 } }, `最近后台任务记录 (${recentSubTasks.length})`),
-                ...recentSubTasks.slice(0, 5).map(t => h('div', { key: t.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                  badge(t.status, t.status === 'completed' ? theme.ok : t.status === 'failed' ? theme.danger : theme.warn), ' ',
-                  h('strong', null, t.goal), ' ',
-                  h('span', { style: { color: theme.sub, fontSize: 11 } }, `(${t.step} 步 · ${fmtTime(t.started_at)})`),
-                  t.summary && h('div', { style: { color: theme.sub, marginTop: 2 } }, t.summary)
-                ))
-              )
-            ),
-            phoneSnap && phoneSnap.ok && h('div', { style: cardStyle },
-              h('strong', null, `屏幕实况 · ${phoneSnap.foreground || '当前界面'}`),
-              h('div', { style: { ...gridCols('240px 1fr'), marginTop: 10, alignItems: 'start' } },
-                phoneSnap.screenshot_data_url
-                  ? h('img', { src: phoneSnap.screenshot_data_url, alt: '手机截屏', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } })
-                  : h('div', { style: { fontSize: 12, color: theme.sub } }, '未获取到截屏图像'),
-                h('div', { style: { maxHeight: 360, overflowY: 'auto', fontSize: 12, lineHeight: 1.7, color: theme.text } },
-                  (phoneSnap.elements || []).length
-                    ? phoneSnap.elements.map((el, i) => h('div', { key: i, style: { padding: '2px 0', borderBottom: '1px solid ' + theme.border } }, el))
-                    : h('div', { style: { color: theme.sub } }, phoneSnap.ui_error || '未解析到可交互元素')
-                )
-              )
-            ),
-            h('div', { style: cardStyle },
-              h('strong', null, '最近手机操控记录'),
-              ...recentPhone.map((a, idx) => h('div', { key: idx, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                badge(a.action, a.ok ? theme.ok : theme.warn), ' ',
-                h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.at)), ' ',
-                a.detail || ''
-              )),
-              !recentPhone.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无手机操控记录。')
-            )
+            ...(data?.diaries || []).map(d => h('div', { key: d.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, lineHeight: 1.55 } },
+              badge(d.kind), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, d.date), d.title ? ` · ${d.title}` : '',
+              h('div', { style: { marginTop: 4 } }, d.content)
+            ))
           );
         }
 
@@ -4492,7 +4877,7 @@ window.__ModuleLoader__.load({
                 progressBar(life.mood_score ?? 75, theme.accent)
               ),
               h('div', { className: 'df-metric-tile' },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 12 } }, h('span', { style: { color: theme.sub } }, '表情 / 记忆 / 学习'), h('strong', { style: { fontSize: 15 } }, `${data?.sticker_total ?? 0} / ${(data?.memories || []).length} / ${data?.learning_v2_stats ? ((data.learning_v2_stats.jargonApproved || 0) + (data.learning_v2_stats.styleApproved || 0)) : (data?.learning_cards || []).length}`)),
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 12 } }, h('span', { style: { color: theme.sub } }, '表情 / 记忆 / 学习'), h('strong', { style: { fontSize: 15 } }, `${data?.sticker_total ?? 0} / ${data?.tier_telemetry?.clinic?.totalActiveMemories ?? data?.memory_counts?.total ?? (data?.memories || []).length} / ${data?.learning_v2_stats ? ((data.learning_v2_stats.jargonApproved || 0) + (data.learning_v2_stats.styleApproved || 0)) : (data?.learning_cards || []).length}`)),
                 h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 7 } }, `QQ ${ob.connected ? '在线' : '未连'} · 群 ${(data?.settings?.onebot?.allowed_group_qqs || []).length} · 贴吧 ${tb.logged_in ? '已登' : '未登'}`)
               )
             ),
@@ -4529,7 +4914,7 @@ window.__ModuleLoader__.load({
           // 快捷操作聚合坞（高频按钮统一收纳，避免散落）
           h('div', { className: 'df-quick-dock' },
             h('span', { style: { fontSize: 11.5, fontWeight: 600, color: theme.sub, marginRight: 4 } }, '快捷操作'),
-            h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/proactive/trigger', {}, '触发一次主动联系') }, '触发主动联系'),
+            h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/proactive/test', {}, '触发一次主动联系') }, '触发主动联系'),
             data?.tier_telemetry?.contact_pause?.blocked
               ? h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/proactive/resume', {}, '恢复主动联系') }, '恢复主动联系（暂停中）')
               : h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/pause', { hours: 24, reason: '面板快捷静音24h' }, '暂停主动联系 24 小时') }, '暂停主动 24h'),
@@ -4537,8 +4922,9 @@ window.__ModuleLoader__.load({
             h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/backup/create', {}, '立即备份数据库') }, '立即备份'),
             h('span', { style: { width: 1, height: 18, background: theme.border, margin: '0 2px' } }),
             h('button', { style: btnStyle(false), onClick: () => jumpTo('persona', 'lab') }, '人设实验室'),
-            h('button', { style: btnStyle(false), onClick: () => jumpTo('persona', 'learning') }, `学习审查${data?.learning_v2_stats?.pendingReviews ? ` (${data.learning_v2_stats.pendingReviews})` : ''}`),
-            h('button', { style: btnStyle(false), onClick: () => jumpTo('system', 'governance') }, `诊所与治理${(data?.tier_telemetry?.clinic?.totalIssues || 0) > 0 ? ` (${data.tier_telemetry.clinic.totalIssues})` : (data?.people_align?.pending?.length ? ` (${data.people_align.pending.length})` : '')}`)
+            h('button', { style: btnStyle(false), onClick: () => jumpTo('memory', 'learning') }, `学习审查${data?.learning_v2_stats?.pendingReviews ? ` (${data.learning_v2_stats.pendingReviews})` : ''}`),
+            h('button', { style: btnStyle(false), onClick: () => jumpTo('memory', 'maintenance') }, `记忆诊所${(data?.tier_telemetry?.clinic?.totalIssues || 0) > 0 ? ` (${data.tier_telemetry.clinic.totalIssues})` : ''}`),
+            (data?.people_align?.pending?.length > 0) && h('button', { style: btnStyle(false), onClick: () => jumpTo('persona', 'owner') }, `认人待审 (${data.people_align.pending.length})`)
           ),
 
           // 多活动模块矩阵（一眼查看 6 大模块实时状态，点击直达对应工作台）
@@ -4551,7 +4937,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${(data?.settings?.onebot?.allowed_group_qqs || []).length} 个群`),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, `主动记录 ${(data?.proactive || []).length} 条`)
             ),
-            h('button', { className: 'df-module-tile', onClick: () => jumpTo('tieba', 'config') },
+            h('button', { className: 'df-module-tile', onClick: () => jumpTo('community', 'tieba_config') },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
                 h('span', { style: { fontSize: 11.5, color: theme.sub } }, '贴吧自治'),
                 badge(tb.logged_in ? '已登' : '未登', tb.logged_in ? theme.ok : theme.sub)
@@ -4559,7 +4945,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${(data?.tieba_outbox || []).length} 发件`),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, `今日签到 ${(data?.tieba_signs || []).length} 吧`)
             ),
-            h('button', { className: 'df-module-tile', onClick: () => jumpTo('bilibili', 'scroll') },
+            h('button', { className: 'df-module-tile', onClick: () => jumpTo('community', 'bili_scroll') },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
                 h('span', { style: { fontSize: 11.5, color: theme.sub } }, 'B站刷站'),
                 badge(data?.bilibili_status?.logged_in ? '已登' : '未登', data?.bilibili_status?.logged_in ? theme.ok : theme.sub)
@@ -4567,7 +4953,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${(data?.bilibili_watched || []).length} 视频`),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, `互动 ${(data?.bilibili_outbox || []).length} 条`)
             ),
-            h('button', { className: 'df-module-tile', onClick: () => jumpTo('home', 'phone') },
+            h('button', { className: 'df-module-tile', onClick: () => jumpTo('devices', 'phone') },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
                 h('span', { style: { fontSize: 11.5, color: theme.sub } }, '手机操控'),
                 badge(data?.phone_status?.enabled ? '已开' : '关闭', data?.phone_status?.enabled ? theme.ok : theme.sub)
@@ -4575,12 +4961,12 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${(data?.phone_status?.recent_actions || []).length} 动作`),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, data?.phone_subagent?.active_task ? '后台任务运行中' : '条件反射已守护')
             ),
-            h('button', { className: 'df-module-tile', onClick: () => jumpTo('persona', 'memory') },
+            h('button', { className: 'df-module-tile', onClick: () => jumpTo('memory', 'items') },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
                 h('span', { style: { fontSize: 11.5, color: theme.sub } }, '记忆与表情'),
                 badge('五阶段', theme.accent)
               ),
-              h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${(data?.memories || []).length} 记忆`),
+              h('div', { style: { fontSize: 16, fontWeight: 700, marginTop: 6 } }, `${data?.tier_telemetry?.clinic?.totalActiveMemories ?? data?.memory_counts?.total ?? (data?.memories || []).length} 记忆`),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } }, `表情库 ${data?.sticker_total ?? 0} 张`)
             ),
             h('button', { className: 'df-module-tile', onClick: () => jumpTo('system', 'metrics') },
@@ -4603,11 +4989,18 @@ window.__ModuleLoader__.load({
                   title: p.kind || '主动联系',
                   detail: p.result_text || p.prompt_hint || p.reason || '',
                 })),
-                ...(data?.idle_activities || []).map(a => {
+                ...(data?.idle_activities || []).filter(a => {
                   const k = String(a.kind || '');
-                  if (k === 'bilibili_scroll' || k.startsWith('bilibili_')) {
+                  // 避免与 tieba_outbox / bilibili_watched 重复展示同一事件
+                  return k !== 'tieba_inbox_reply' && k !== 'tieba_reply' && k !== 'bilibili_scroll';
+                }).map(a => {
+                  const k = String(a.kind || '');
+                  let det = {};
+                  try { if (a.detail_json) det = JSON.parse(a.detail_json); } catch {}
+                  const barName = a.bar || det.bar || '';
+                  if (k.startsWith('bilibili_')) {
                     return {
-                      id: 'idle-' + a.id, channel: 'bilibili', color: '#ec4899', tag: 'B站刷站',
+                      id: 'idle-' + a.id, channel: 'bilibili', color: '#ec4899', tag: 'B站动态',
                       status: k, at: a.created_at || 0,
                       title: 'B站见闻',
                       detail: a.summary || '',
@@ -4632,7 +5025,7 @@ window.__ModuleLoader__.load({
                   return {
                     id: 'idle-' + a.id, channel: 'tieba', color: theme.ok, tag: '逛吧见闻',
                     status: k || 'browse', at: a.created_at || 0,
-                    title: a.bar ? `${a.bar}吧` : '贴吧见闻',
+                    title: barName ? `${barName}吧` : '贴吧见闻',
                     detail: a.summary || '',
                   };
                 }),
@@ -4767,23 +5160,53 @@ window.__ModuleLoader__.load({
                 field('空气守卫连聊上限', h('input', { style: inputStyle, type: 'number', min: 0, max: 10, value: form.groupAirMaxTurns, onChange: e => patchForm('groupAirMaxTurns', e.target.value) })),
                 field(`平时潜水时随机插话概率：${Math.round(Number(form.groupReplyProb) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.groupReplyProb, onChange: e => patchForm('groupReplyProb', Number(e.target.value)), style: { width: '100%', marginTop: 8 } }))
               ),
-              h('div', { style: { marginTop: 10, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
-                h('strong', { style: { fontSize: 12.5 } }, '群聊活人生态与礼仪开关矩阵'),
-                h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
-                  checkRow('群聊零 Token 复读机与俏皮打断 (P49)', 'groupRepeatEnabled'),
-                  checkRow('智能自动引用 · 被插楼才引用 (P48)', 'groupSmartQuoteEnabled'),
-                  checkRow('群聊礼让静音 · 被嫌吵安静 8 分钟 (P47)', 'groupCourtesyMuteEnabled'),
-                  checkRow('发前刷楼时效复检 · 刷楼≥6条放弃 (P45)', 'groupFreshnessGateEnabled'),
-                  checkRow('群成员玩笑敏感度边界 · 7天半衰期 (P51)', 'groupJokeBoundaryEnabled'),
-                  checkRow('鱼群保护 · 多Bot/灌水群自动闭嘴 (S29)', 'groupFishGuardEnabled'),
-                  checkRow('过滤非主人 #签到/#抽奖 短指令 (S28)', 'groupSpamCmdFilterEnabled'),
-                  checkRow('允许跨窗口递话与蹲人带回执 (P61)', 'groupRelayEnabled')
+              advancedDrawer('高级群聊生态与防护', [
+                'groupRepeatEnabled', 'groupSmartQuoteEnabled', 'groupCourtesyMuteEnabled',
+                'groupFreshnessGateEnabled', 'groupJokeBoundaryEnabled', 'groupFishGuardEnabled',
+                'groupSpamCmdFilterEnabled', 'groupRelayEnabled', 'groupEnergyEnabled', 'groupTurnGuardEnabled',
+              ],
+                h('div', { style: gridCols('1fr 1fr') },
+                  checkRow('群聊零 Token 复读机与打断', 'groupRepeatEnabled', '连续刷屏同句时零开销跟风复读或俏皮打断'),
+                  checkRow('智能自动引用回复', 'groupSmartQuoteEnabled', '被别人插楼时自动引用原消息，紧挨着不刷屏引用'),
+                  checkRow('群聊礼让静音', 'groupCourtesyMuteEnabled', '被群友点名说闭嘴或嫌吵时识趣安静 8 分钟'),
+                  checkRow('发前刷楼时效复检', 'groupFreshnessGateEnabled', '生成期间群内刷楼 ≥6 条已翻篇时放弃过时回复'),
+                  checkRow('群成员玩笑敏感度边界', 'groupJokeBoundaryEnabled', '记住开不起玩笑的群友避免踩雷，7 天自然淡化'),
+                  checkRow('鱼群保护 · 防多 Bot 灌水', 'groupFishGuardEnabled', '检测到多 Bot 或高频灌水群自动闭嘴省费'),
+                  checkRow('过滤非主人短指令', 'groupSpamCmdFilterEnabled', '自动跳过群内非主人 #签到/#抽奖 等指令'),
+                  checkRow('跨窗口递话与蹲人带回执', 'groupRelayEnabled', '允许按主人交代在群里顺口带话并私聊回报'),
+                  checkRow('群聊发言体力槽', 'groupEnergyEnabled', '发言消耗体力并随时间恢复，防止抢话刷屏'),
+                  checkRow('单人高频发言轮次闸门', 'groupTurnGuardEnabled', '防止单一群友短时间内刷屏反复唤醒模型')
                 )
-              ),
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存群聊与生态配置')
+              )
             ),
             h('div', { style: cardStyle },
-              h('strong', null, '📮 跨窗口递话与蹲人带回执 (P61)'),
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
+                h('strong', null, '回复前自动贴 QQ 表情（双轨制）'),
+                badge(form.preReplyReactionEnabled ? (form.preReplyReactionMode === 'processing_ack' ? '思考灯' : '情感保留') : '已关闭', form.preReplyReactionEnabled ? theme.ok : theme.sub)
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10, lineHeight: 1.5 } },
+                '回复前自动在原消息贴 QQ 表情：情感保留按语境贴笑哭/爱心/赞并保留；思考灯在发完回复后自动撤回。'
+              ),
+              h('div', { className: 'df-theme-seg', style: { padding: 4 } },
+                h('button', {
+                  className: 'df-theme-btn' + (!form.preReplyReactionEnabled ? ' is-active' : ''),
+                  style: { padding: '5px 12px', fontSize: 12 },
+                  onClick: () => patchForm('preReplyReactionEnabled', false),
+                }, '关闭'),
+                h('button', {
+                  className: 'df-theme-btn' + (form.preReplyReactionEnabled && form.preReplyReactionMode !== 'processing_ack' ? ' is-active' : ''),
+                  style: { padding: '5px 12px', fontSize: 12 },
+                  onClick: () => setForm(prev => ({ ...prev, preReplyReactionEnabled: true, preReplyReactionMode: 'emotional_keep' })),
+                }, '情感保留'),
+                h('button', {
+                  className: 'df-theme-btn' + (form.preReplyReactionEnabled && form.preReplyReactionMode === 'processing_ack' ? ' is-active' : ''),
+                  style: { padding: '5px 12px', fontSize: 12 },
+                  onClick: () => setForm(prev => ({ ...prev, preReplyReactionEnabled: true, preReplyReactionMode: 'processing_ack' })),
+                }, '思考灯')
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('strong', null, '跨窗口递话与蹲人带回执'),
               h('div', { style: { fontSize: 12, color: theme.sub, margin: '4px 0 10px' } },
                 '指定目标群和人，等对方在群里冒泡时大肥鱼自动顺口带话，对方 30 分钟内回复后自动私聊回报主人；也可直接私聊让大肥鱼建任务。'
               ),
@@ -4841,8 +5264,7 @@ window.__ModuleLoader__.load({
                 checkRow('启用 QQ 空间动态读写与互动', 'qzoneEnabled'),
                 checkRow('主人发新说说自动点赞', 'qzoneAutoLike'),
                 checkRow('主人发新说说自动留一句可爱短评', 'qzoneAutoComment')
-              ),
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存社交联动配置')
+              )
             ),
             h('div', { style: gridCols('1fr 1fr') },
               h('div', { style: cardStyle },
@@ -4894,6 +5316,70 @@ window.__ModuleLoader__.load({
           );
         }
 
+        if (curSub === 'wechat') {
+          const wx = data?.wechat || {};
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, '微信渠道（手机无头虚拟屏 · 与 QQ 双通道并存）'),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  badge(wx.running ? (wx.last_error ? '🟡 运行异常' : '🟢 监听中') : '⚪ 未启动', wx.running ? (wx.last_error ? theme.warn : theme.ok) : theme.sub),
+                  wx.always_keep_vdisplay && badge(wx.vdisplay_open ? '🖥️ 虚拟屏常驻中' : '🖥️ 虚拟屏待预热', wx.vdisplay_open ? theme.ok : theme.sub),
+                  badge(`收 ${wx.received_count || 0} / 发 ${wx.sent_count || 0}`, theme.sub),
+                  badge(`已登记会话 ${wx.known_chats_count || 0}`, theme.sub)
+                )
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10, lineHeight: 1.55 } },
+                '复用本机 ADB 通知流监听（零视觉 Token）与 DafeiyuVDisplay 息屏虚拟屏发信，直接接入大肥鱼群聊/私聊完整管线（记忆、自学习、好感度、防抖分段与旁听节律共享）。请确保手机微信开启「新消息通知」和「通知显示消息详情」。'
+              ),
+              wx.last_error && h('div', { style: { padding: '8px 10px', borderRadius: 8, background: 'rgba(239,68,68,0.1)', color: theme.danger, fontSize: 12, marginBottom: 10 } }, `最近异常：${wx.last_error}`),
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('启用微信虚拟屏通道', 'wxEnabled', '与 OneBot QQ 同时在线运行'),
+                checkRow('主人微信私聊合并进 QQ 主人会话', 'wxMergeOwnerToQq', '共享上下文与核心记忆，微信发来仍原路回微信（其他好友与群聊各自独立）'),
+                checkRow('允许任意微信好友私聊', 'wxAllowAllPrivate', '关闭后仅回复下方私聊白名单'),
+                checkRow('启用微信群聊自由活动', 'wxGroupEnabled', '复用 QQ 群聊旁听/精力/空气守卫策略'),
+                checkRow('允许任意微信群自由参与', 'wxAllowAllGroups', '关闭后仅参与下方群聊白名单')
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 8 } },
+                field('大肥鱼自己的微信昵称', h('input', { style: inputStyle, value: form.wxSelfName, onChange: e => patchForm('wxSelfName', e.target.value), placeholder: '用于过滤回声与识别 @我' })),
+                field('主人的微信备注/昵称', h('input', { style: inputStyle, value: form.wxOwnerName, onChange: e => patchForm('wxOwnerName', e.target.value), placeholder: '匹配后识别为主人身份' })),
+                field('通知轮询间隔 · ms', h('input', { style: inputStyle, type: 'number', min: '1000', step: '500', value: form.wxPollIntervalMs, onChange: e => patchForm('wxPollIntervalMs', e.target.value) }))
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
+                field('私聊白名单（逗号分隔，仅关闭“任意私聊”时生效）', h('input', { style: inputStyle, value: form.wxAllowedPrivateNames, onChange: e => patchForm('wxAllowedPrivateNames', e.target.value), placeholder: '例如：张三, 李四' })),
+                field('私聊黑名单 / 忽略系统号（逗号分隔）', h('input', { style: inputStyle, value: form.wxBlockedPrivateNames, onChange: e => patchForm('wxBlockedPrivateNames', e.target.value), placeholder: '微信团队, 公众号, 服务通知' })),
+                field('群聊白名单（逗号分隔，仅关闭“任意群聊”时生效）', h('input', { style: inputStyle, value: form.wxAllowedGroupNames, onChange: e => patchForm('wxAllowedGroupNames', e.target.value), placeholder: '例如：快乐吃瓜群' })),
+                field('群聊黑名单（逗号分隔）', h('input', { style: inputStyle, value: form.wxBlockedGroupNames, onChange: e => patchForm('wxBlockedGroupNames', e.target.value), placeholder: '不想让大肥鱼插话的群名' }))
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('微信自动读图与读动画表情', 'wxReadImages', '仅收到 [图片]/[动画表情] 通知时触发固定流程进聊天页抓图喂进多模态管线'),
+                checkRow('允许在微信发送表情包与梗图', 'wxSendStickers', '推送相册并按固定流程自动勾选发送，复用表情包/梗图库与自动概率配图'),
+                checkRow('虚拟屏 24 小时常驻保活', 'wxAlwaysKeepVdisplay', '息屏保持微信后台热态，发信免冷启（约 3~5 秒），遇 B站/贴吧子 Agent 自动让路并事后自恢复'),
+                checkRow('发信完成后自动退回微信首页', 'wxKeepHome', '保持系统通知栏持续弹出新消息，避免停在单群聊天页吞掉通知')
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('strong', null, '微信实机测试发送（后台息屏虚拟屏）'),
+              h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px' } }, '可先发给「文件传输助手」验证息屏搜索进群、UTF-8 中文输入与发送按钮识别是否顺畅～'),
+              h('div', { style: gridCols('1fr 2fr') },
+                field('目标好友/群名称', h('input', { style: inputStyle, value: wxTestChat, onChange: e => setWxTestChat(e.target.value), placeholder: '文件传输助手' })),
+                field('测试消息内容', h('input', { style: inputStyle, value: wxTestText, onChange: e => setWxTestText(e.target.value), placeholder: '输入要发送的测试文字...' }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
+                h('button', { style: btnStyle(true), disabled: saving || !wxTestChat.trim() || !wxTestText.trim(), onClick: () => postApi('/wechat/test-send', { chat_name: wxTestChat.trim(), text: wxTestText.trim() }, '发送微信测试消息') }, '💬 后台虚拟屏发测试文字'),
+                h('button', { style: btnStyle(false), disabled: saving || !wxTestChat.trim(), onClick: () => postApi('/wechat/test-image', { chat_name: wxTestChat.trim() }, '发送微信测试表情包') }, '🖼️ 发一张随机表情包'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/wechat/poll-now', {}, '立即拉取微信通知') }, '🔄 立即扫一次通知栏')
+              ),
+              Array.isArray(wx.recent_events) && wx.recent_events.length > 0 && h('div', { style: { marginTop: 10, fontSize: 12 } },
+                h('div', { style: { color: theme.sub, marginBottom: 4 } }, '最近微信收发流水：'),
+                ...wx.recent_events.slice(0, 8).map((ev, idx) => h('div', { key: idx, style: { padding: '4px 8px', marginBottom: 4, borderRadius: 6, background: theme.bg, border: '1px solid ' + theme.border } },
+                  `${ev.dir === 'out' ? '📤 发出' : '📥 收到'} [${ev.chatName}${ev.sender && ev.sender !== ev.chatName ? ' · ' + ev.sender : ''}] ${ev.text || ''}`
+                ))
+              )
+            )
+          );
+        }
+
         if (curSub === 'tts') {
           const ts = data?.tts_status || {};
           const runTtsTest = async (sendToQq) => {
@@ -4903,14 +5389,20 @@ window.__ModuleLoader__.load({
               const res = await fetch(`${API}/tts/test`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: ttsTestText.trim(), send_to_qq: sendToQq }),
+                body: JSON.stringify({
+                  text: ttsTestText.trim(),
+                  instructions: ttsTestInstructions.trim() || undefined,
+                  send_to_qq: sendToQq,
+                }),
               });
               const json = await res.json();
               if (!json.ok) throw new Error(json.error || '合成失败');
               if (json.audio_data_url) setTtsPreviewUrl(json.audio_data_url);
+              const engineTag = json.provider ? ` · ${json.provider}` : '';
+              const instTag = json.instructions ? ` · 语气「${json.instructions}」` : '';
               const info = sendToQq
-                ? `已发送 QQ 语音给主人（时长 ${json.duration_sec}s，耗时 ${(json.elapsed_ms / 1000).toFixed(1)}s）`
-                : `试听音频已就绪（时长 ${json.duration_sec}s，耗时 ${(json.elapsed_ms / 1000).toFixed(1)}s）`;
+                ? `已发送 QQ 语音给主人（时长 ${json.duration_sec}s，耗时 ${(json.elapsed_ms / 1000).toFixed(1)}s${engineTag}${instTag}）`
+                : `试听音频已就绪（时长 ${json.duration_sec}s，耗时 ${(json.elapsed_ms / 1000).toFixed(1)}s${engineTag}${instTag}）`;
               setTtsTestInfo(info);
               setMsg(info + '喵~');
             } catch (err) {
@@ -4921,21 +5413,44 @@ window.__ModuleLoader__.load({
             }
           };
 
+          const breezePresets = [
+            { label: '傲娇关切', val: '语气傲娇嘴硬、微微带点嗔怪，但底色藏着关心' },
+            { label: '撒娇软萌', val: '语气软萌撒娇、尾音微微拉长上扬，亲昵黏人' },
+            { label: '开心俏皮', val: '语气开心得意、俏皮有活力，带着明显笑意，语速轻快' },
+            { label: '慵懒困倦', val: '语气困倦慵懒、轻声慢语、尾音绵软放松' },
+            { label: '委屈巴巴', val: '语气委屈巴巴带点撒娇抱怨，语速稍慢' },
+          ];
+          const vocalTags = ['[笑]', '[叹气]', '[清嗓子]', '[咳嗽]', '[低语]'];
+
           return h('div', null,
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
-                h('strong', null, '本机离线语音合成'),
-                badge(ts.ok ? `🟢 在线 (${ts.sample_rate || 32000}Hz)` : '🔴 离线', ts.ok ? theme.ok : theme.danger)
+                h('strong', null, '语音合成引擎（Breeze 云端 + 本机兜底）'),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  ts.breeze_enabled
+                    ? badge(`🟢 云端 ${ts.breeze_model_id || 'breeze-tts-2.6'} (${ts.sample_rate || 24000}Hz)`, theme.ok)
+                    : badge(ts.ok ? `🟢 本机在线 (${ts.sample_rate || 32000}Hz)` : '🔴 离线', ts.ok ? theme.ok : theme.danger),
+                  ts.breeze_enabled && badge(ts.local_status === 'ok' ? '本机兜底就绪' : '本机兜底离线', ts.local_status === 'ok' ? theme.sub : theme.warn)
+                )
               ),
-              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10, lineHeight: 1.5 } },
-                '大肥鱼默认会主动发送语音，下方可开启按概率自动将回复转为语音。'
+              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10, lineHeight: 1.55 } },
+                'Breeze TTS 2.6 支持自然中文语气指令（instructions）以及内联声学事件 [笑]、[叹气]、[清嗓子]、[咳嗽]、[低语]（英文用 (laugh)/(sigh)）；回退本机离线模型时会自动剥离标签。'
               ),
-              field('本机 TTS 服务地址', h('input', { style: inputStyle, value: form.ttsApiBase, onChange: e => patchForm('ttsApiBase', e.target.value) }), '默认 http://127.0.0.1:9880（已配置 systemd 开机自启 custom-zh-tts.service）'),
               h('div', { style: gridCols('1fr 1fr') },
-                checkRow('启用本地语音能力', 'ttsEnabled'),
+                checkRow('启用语音合成能力', 'ttsEnabled'),
+                checkRow('优先使用云端 Breeze TTS', 'ttsBreezeEnabled', '启用后大肥鱼可直接用语气指令和 [笑]/[叹气] 声学事件表演'),
+                checkRow('自动按情绪生成语气指令', 'ttsBreezeAutoInstructions', '自动转语音或模型未显式指定语气时，0 Token 按三维情绪自动匹配指令'),
+                checkRow('云端异常自动回退本机离线 TTS', 'ttsBreezeFallbackLocal', '遇余额不足/超时/限流时无缝切回本机 GPT-SoVITS')
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
+                field('Breeze 模型 ID', h('input', { style: inputStyle, value: form.ttsBreezeModelId, onChange: e => patchForm('ttsBreezeModelId', e.target.value), placeholder: 'breeze-tts-2.6' })),
+                field('Breeze 音色 ID (voice_id)', h('input', { style: inputStyle, value: form.ttsBreezeVoiceId, onChange: e => patchForm('ttsBreezeVoiceId', e.target.value), placeholder: 'voc_...' }))
+              ),
+              field('默认基础语气底色（可选，全局叠加）', h('input', { style: inputStyle, value: form.ttsBreezeDefaultInstructions, onChange: e => patchForm('ttsBreezeDefaultInstructions', e.target.value), placeholder: '留空则完全按场景动态生成；例如：少女音色、自然日常口语、不播音腔' })),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
                 checkRow('允许私聊发语音', 'ttsPrivate'),
                 checkRow('允许群聊发语音', 'ttsGroup'),
-                checkRow('开启按概率自动转语音', 'ttsAutoVoice', '手机 CPU 合成约需 8~15 秒，开启后命中概率的回复会稍慢几秒'),
+                checkRow('开启按概率自动转语音', 'ttsAutoVoice', '模型未主动调 dafeiyu_voice 时，按概率自动将文字回复转为语音'),
                 checkRow('自动转语音时同时发送文字', 'ttsAlsoText')
               ),
               h('div', { style: gridCols('1fr 1fr 1fr 1fr') },
@@ -4944,12 +5459,38 @@ window.__ModuleLoader__.load({
                 field('单条最大字数', h('input', { style: inputStyle, type: 'number', min: '20', max: '240', value: form.ttsMaxChars, onChange: e => patchForm('ttsMaxChars', e.target.value) })),
                 field('自动冷却 · 秒', h('input', { style: inputStyle, type: 'number', min: '0', value: form.ttsCooldown, onChange: e => patchForm('ttsCooldown', e.target.value) }))
               ),
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存语音配置')
+              advancedDrawer('高级连接与本机兜底地址', ['ttsBreezeApiBase', 'ttsBreezeTimeoutMs', 'ttsApiBase'],
+                h('div', { style: gridCols('1fr 1fr') },
+                  field('Breeze API 地址', h('input', { style: inputStyle, value: form.ttsBreezeApiBase, onChange: e => patchForm('ttsBreezeApiBase', e.target.value) })),
+                  field('云端超时 · ms', h('input', { style: inputStyle, type: 'number', min: '5000', max: '60000', step: '1000', value: form.ttsBreezeTimeoutMs, onChange: e => patchForm('ttsBreezeTimeoutMs', e.target.value) }))
+                ),
+                field('本机离线兜底 TTS 地址', h('input', { style: inputStyle, value: form.ttsApiBase, onChange: e => patchForm('ttsApiBase', e.target.value) }), '默认 http://127.0.0.1:9880（custom-zh-tts.service）')
+              )
             ),
             h('div', { style: cardStyle },
-              h('strong', null, '语音试听与 QQ 真机测试'),
-              h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px' } }, '也可直接在 QQ 私聊发指令「陪伴 语音 你想听的话」快速试听～'),
-              h('textarea', { style: { ...inputStyle, minHeight: 68, resize: 'vertical', marginBottom: 8 }, value: ttsTestText, onChange: e => setTtsTestText(e.target.value), placeholder: '输入一句想让大肥鱼说的话...' }),
+              h('strong', null, '语音试听与语气指令测试'),
+              h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 8px' } }, '支持在 QQ 私聊发「陪伴 语音 语气指令 | 你想听的话」直接测试；下方留空语气指令则按情绪自动推断～'),
+              field('语气指令 instructions（可选）', h('input', { style: inputStyle, value: ttsTestInstructions, onChange: e => setTtsTestInstructions(e.target.value), placeholder: '留空自动推断；例：语气俏皮撒娇带笑意，语速轻快' })),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
+                ...breezePresets.map(p => h('button', {
+                  key: p.label,
+                  style: { ...btnStyle(false), padding: '3px 9px', fontSize: 11.5 },
+                  onClick: () => setTtsTestInstructions(p.val),
+                }, p.label)),
+                ttsTestInstructions && h('button', {
+                  style: { ...btnStyle(false), padding: '3px 9px', fontSize: 11.5 },
+                  onClick: () => setTtsTestInstructions(''),
+                }, '清空（自动）')
+              ),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 } },
+                h('span', { style: { fontSize: 11.5, color: theme.sub } }, '插入声学事件：'),
+                ...vocalTags.map(tag => h('button', {
+                  key: tag,
+                  style: { ...btnStyle(false), padding: '2px 8px', fontSize: 11.5 },
+                  onClick: () => setTtsTestText(prev => `${prev}${tag}`),
+                }, tag))
+              ),
+              h('textarea', { style: { ...inputStyle, minHeight: 68, resize: 'vertical', marginBottom: 8 }, value: ttsTestText, onChange: e => setTtsTestText(e.target.value), placeholder: '输入一句想让大肥鱼说的话（可带 [笑]/[叹气] 等）...' }),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
                 h('button', { style: btnStyle(false), disabled: saving || !ttsTestText.trim(), onClick: () => runTtsTest(false) }, '🔊 网页直接试听'),
                 h('button', { style: btnStyle(true), disabled: saving || !ttsTestText.trim(), onClick: () => runTtsTest(true) }, '📱 发测试语音到主人 QQ')
@@ -4981,20 +5522,27 @@ window.__ModuleLoader__.load({
             h('strong', null, 'QQ 对话节奏与互动'),
             h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
               checkRow('连发消息防抖合并', 'debounceEnabled'),
-              checkRow('首字前实时补话打断合并 (P31)', 'preFirstTokenSteering', '思考中未发气泡前补话，自动合并原地重跑'),
-              checkRow('0ms 被动防复读节奏纠偏 (P38)', 'passiveCadenceGuard', '避免连续反问、连用“刚才”或同句式开头'),
-              checkRow('撤回摘要环 · 主人追问才轻提 (P37)', 'recallVaultEnabled'),
               checkRow('智能分段发送（自动去气泡尾逗号）', 'segEnabled'),
               checkRow('晚安收尾沉默', 'goodnightSilence'),
               checkRow('撤回立即沉默拦截', 'recallSilence'),
-              checkRow('戳一戳走正常叫名字路线并回戳', 'pokeEnabled'),
-              checkRow('群聊公开话题单向衔接私聊', 'crossGroupToPrivate')
+              checkRow('戳一戳互动并回戳', 'pokeEnabled')
             ),
-            h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
+            h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
               field('分段间隔下限 · ms', h('input', { style: inputStyle, type: 'number', min: 0, max: 5000, step: 100, value: form.segmentGapMs, onChange: e => patchForm('segmentGapMs', e.target.value) }), '默认 1000ms，按对数曲线映射'),
               field('单次最多拆几条气泡', h('input', { style: inputStyle, type: 'number', min: 1, max: 8, value: form.segmentMaxParts, onChange: e => patchForm('segmentMaxParts', e.target.value) }))
             ),
-            h('div', { style: { marginTop: 10 } }, h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存 QQ 连接与对话配置'))
+            advancedDrawer('高级对话与情绪引擎', [
+              'emotionEngineEnabled', 'preFirstTokenSteering', 'passiveCadenceGuard',
+              'recallVaultEnabled', 'crossGroupToPrivate',
+            ],
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('三维连续情绪引擎', 'emotionEngineEnabled', '实时追踪愉悦度、唤醒度与挂念话题，并微调记忆检索权重'),
+                checkRow('首字前实时补话打断合并', 'preFirstTokenSteering', '思考中未发气泡前补话，自动合并原地重跑'),
+                checkRow('0ms 被动防复读节奏纠偏', 'passiveCadenceGuard', '避免连续反问、连用“刚才”或同句式开头'),
+                checkRow('撤回摘要环（主人追问才轻提）', 'recallVaultEnabled', '仅保留近 5 条撤回摘要，非追问绝不主动提'),
+                checkRow('群聊公开话题单向衔接私聊', 'crossGroupToPrivate', '群里刚聊完转私聊自然接上，私聊绝不反向泄密')
+              )
+            )
           )
         );
       };
@@ -5036,6 +5584,9 @@ window.__ModuleLoader__.load({
                     }, '存 Key'),
                     h('button', { style: btnStyle(false), disabled: gwState.loading || saving, onClick: async () => { await postApi('/gengwiki/refresh', {}, '刷新梗Wiki热梗'); loadGengWikiStatus(); } }, '刷新热梗')
                   )
+                ),
+                h('div', { style: { marginTop: 8 } },
+                  checkRow('聊天时自动检索并注入相关热梗背景', 'gengwikiAutoInject', '开启后命中本地梗Wiki 词条时轻量提示含义与用法；关闭则仅手动查词')
                 ),
                 gwState.trending.length > 0 && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 6 } },
                   '当前热梗：' + gwState.trending.slice(0, 8).map(t => t.title).join(' / ')
@@ -5255,10 +5806,9 @@ window.__ModuleLoader__.load({
               field('向量接口地址', h('input', { style: inputStyle, value: form.stickerEmbeddingBase, onChange: e => patchForm('stickerEmbeddingBase', e.target.value) }))
             ),
             h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存全部贴图策略'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/stickers/rebuild-embeddings', {}, '补全缺失 bge-m3 向量') }, '⚡ 补全向量'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/stickers/batch-annotate', { limit: 12 }, 'P72 批量识图补全空白标签') }, '🏷️ 一键识图补全空白标签 (12张)'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/qq/custom-faces/sync', { count: 30 }, '同步 QQ 收藏表情') }, '📥 同步 QQ 收藏'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/stickers/rebuild-embeddings', {}, '补全缺失 bge-m3 向量') }, '补全向量'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/stickers/batch-annotate', { limit: 12 }, '批量识图补全空白标签') }, '一键识图补全空白标签 (12张)'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/qq/custom-faces/sync', { count: 30 }, '同步 QQ 收藏表情') }, '同步 QQ 收藏'),
               data?.tier_telemetry?.sticker_annotate?.total > 0 && badge(
                 `补标进度 ${data.tier_telemetry.sticker_annotate.done}/${data.tier_telemetry.sticker_annotate.total}${data.tier_telemetry.sticker_annotate.failed ? ` (失败${data.tier_telemetry.sticker_annotate.failed})` : ''}`,
                 theme.accent
@@ -5268,9 +5818,9 @@ window.__ModuleLoader__.load({
         );
       };
 
-      // ========== 模块 4：贴吧中心 ==========
-      const renderTieba = () => {
-        if (curSub === 'test') {
+      // ========== 贴吧子视图（隶属社区渠道） ==========
+      const renderTieba = (sub = curSub) => {
+        if (sub === 'test' || sub === 'tieba_test') {
           return h('div', null,
             h('div', { style: cardStyle },
               h('strong', null, '双轨手动触发测试'),
@@ -5313,19 +5863,47 @@ window.__ModuleLoader__.load({
 
         // 默认 sub = config：账号与白名单
         const allBars = parseTiebaList();
+        const startTiebaQr = async () => {
+          setSaving(true);
+          try {
+            const res = await fetch(API + '/tieba/login/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            const json = await res.json();
+            if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+            setTiebaQr(json);
+            setMsg('已生成贴吧登录二维码，请用手机贴吧或百度 App 扫码确认~');
+          } catch (err) {
+            setMsg('生成贴吧二维码失败：' + String(err.message || err));
+          } finally { setSaving(false); }
+        };
         return h('div', null,
           h('div', { style: cardStyle },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
-              h('strong', null, '贴吧账号与 Cookie 核验'),
-              badge(tb.logged_in ? `已登录：${tb.user_name || tb.name || tb.uid}` : (tb.configured ? '已存 Cookie' : '未配置'), tb.logged_in ? theme.ok : theme.warn)
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+              h('strong', null, '贴吧账号登录（支持扫码自动登录）'),
+              badge(tb.logged_in ? `已登录：${tb.user_name || tb.name || tb.uid}` : (tb.configured ? 'Cookie 已失效/未核验' : '未配置'), tb.logged_in ? theme.ok : theme.warn)
             ),
-            field('粘贴完整浏览器 Cookie', h('textarea', { style: { ...inputStyle, minHeight: 58, fontFamily: 'monospace', fontSize: 11.5 }, placeholder: 'BDUSS=...; STOKEN=...', value: tiebaCookieInput, onChange: e => setTiebaCookieInput(e.target.value) })),
-            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-              h('button', { style: btnStyle(true), disabled: saving || !tiebaCookieInput.trim(), onClick: async () => { const r = await postApi('/tieba/cookie', { cookie: tiebaCookieInput.trim() }, '保存并核验 Cookie'); if (r?.ok) setTiebaCookieInput(''); } }, '保存并核验'),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: startTiebaQr }, '手机贴吧 / 百度扫码登录'),
               h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/tieba/verify', {}, '复核登录态') }, '重新核验'),
               h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/tieba/sign', {}, '今日签到') }, '一键签到'),
               h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/tieba/inbox', {}, '检查收件箱') }, '检查收件箱'),
               tb.backoff_until > Date.now() && h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/tieba/clear-backoff', {}, '清除风控冷却') }, '清除冷却')
+            ),
+            tiebaQr && tiebaQr.status !== 'confirmed' && h('div', { style: { padding: 12, borderRadius: 12, background: theme.bg, border: '1px solid ' + theme.border, marginBottom: 12, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' } },
+              tiebaQr.qr_data_url && h('img', { src: tiebaQr.qr_data_url, alt: '贴吧扫码登录二维码', style: { width: 164, height: 164, borderRadius: 10, background: '#fff', padding: 6, flexShrink: 0 } }),
+              h('div', { style: { fontSize: 12.5, lineHeight: 1.7, minWidth: 180, flex: 1 } },
+                h('div', { style: { fontWeight: 600 } }, tiebaQr.status === 'scanned' ? '已扫码，请在手机上点击确认' : (tiebaQr.status === 'expired' ? '二维码已过期' : '请打开手机贴吧 App 或百度 App 扫一扫')),
+                h('div', { style: { color: theme.sub } }, tiebaQr.message || '扫码确认后将自动提取 BDUSS 与 STOKEN 并完成登录核验…'),
+                h('div', { style: { display: 'flex', gap: 8, marginTop: 8 } },
+                  tiebaQr.status === 'expired' && h('button', { style: btnStyle(true), disabled: saving, onClick: startTiebaQr }, '重新生成'),
+                  h('button', { style: btnStyle(false), onClick: () => { setTiebaQr(null); fetch(API + '/tieba/login/cancel', { method: 'POST' }).catch(() => {}); } }, '取消扫码')
+                )
+              )
+            ),
+            advancedDrawer('备用：手动粘贴浏览器 Cookie', [],
+              h('div', null,
+                field('粘贴完整浏览器 Cookie（含 BDUSS 与 STOKEN）', h('textarea', { style: { ...inputStyle, minHeight: 58, fontFamily: 'monospace', fontSize: 11.5 }, placeholder: 'BDUSS=...; STOKEN=...', value: tiebaCookieInput, onChange: e => setTiebaCookieInput(e.target.value) })),
+                h('button', { style: btnStyle(false), disabled: saving || !tiebaCookieInput.trim(), onClick: async () => { const r = await postApi('/tieba/cookie', { cookie: tiebaCookieInput.trim() }, '保存并核验 Cookie'); if (r?.ok) setTiebaCookieInput(''); } }, '保存并核验 Cookie')
+              )
             )
           ),
           h('div', { style: cardStyle },
@@ -5350,26 +5928,24 @@ window.__ModuleLoader__.load({
             h('div', { style: gridCols('1fr 1fr') },
               checkRow('启用贴吧总开关', 'tiebaEnabled'),
               checkRow('允许文字回帖', 'tiebaPermReply'),
-              checkRow('🖼️ 允许主楼层带表情包/图片回帖', 'tiebaPermImageReply'),
               checkRow('允许楼中楼回复', 'tiebaPermSubReply'),
               checkRow('允许发新主题帖', 'tiebaPermPost'),
               checkRow('允许每日签到', 'tiebaPermSign'),
               checkRow('允许收件箱自动接茬回复', 'tiebaPermInbox'),
               checkRow('允许采集吧氛围样本', 'tiebaPermLearn')
             ),
-            h('div', { style: gridCols('1fr') },
-              field(`回帖兜底配图概率：${Math.round(Number(form.tiebaImageProb) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.tiebaImageProb, onChange: e => patchForm('tiebaImageProb', Number(e.target.value)), style: { width: '100%', marginTop: 8 } }))
-            ),
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: theme.soft, marginBottom: 10 } },
-              h('span', { style: { fontSize: 12, color: theme.sub } }, '💡 贴吧主动巡逛频率、每日自动签到与写入限频已归类至「主动与调度 → 贴吧自主与签到」。'),
-              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'tieba') }, '前往配置 →')
-            ),
-            h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存贴吧配置')
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: theme.soft, marginTop: 8 } },
+              h('span', { style: { fontSize: 12, color: theme.sub } }, '贴吧自主巡逛间隔归类在「主动与调度 → 跨平台巡逛」，回帖配图开关与概率在「表情与梗图 → 配图策略」。'),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'community') }, '跨平台巡逛 →'),
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('stickers', 'policy') }, '配图策略 →')
+              )
+            )
           )
         );
       };
 
-      // ========== 模块 2：人格与记忆（全渠道共用） ==========
+      // ========== 模块 2：人格与关系（核心人格 / 人设实验室 / 主人与熟人） ==========
       const renderPersona = () => {
         if (curSub === 'core') {
           return h('div', null,
@@ -5387,19 +5963,18 @@ window.__ModuleLoader__.load({
             h('div', { style: cardStyle },
               h('strong', null, '人格防稀释与全局表达规则'),
               h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
-                checkRow('纯净陪伴防稀释模式', 'pureCompanionTools'),
+                checkRow('纯净陪伴防稀释模式', 'pureCompanionTools', '私聊仅挂载轻量记忆、表情与话头工具，最大化人格浓度'),
                 field('聊天 Agent 模式预设', h('input', { style: inputStyle, value: form.agentPresetId, onChange: e => patchForm('agentPresetId', e.target.value) })),
                 field('动态上下文上限 · 字数', h('input', { style: inputStyle, type: 'number', min: 500, max: 2600, value: form.dynamicContextBudget, onChange: e => patchForm('dynamicContextBudget', e.target.value) })),
                 field('出口替词规则 · 每行 原词=>替词', h('textarea', { style: { ...inputStyle, minHeight: 54 }, value: form.replacementRulesText, onChange: e => patchForm('replacementRulesText', e.target.value) }))
-              ),
-              h('div', { style: { marginTop: 10 } }, h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存全局表达规则'))
+              )
             ),
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
-                h('strong', null, '✨ 灵魂程序化行为档案 (P40 · Soul Profile)'),
+                h('strong', null, '灵魂行为档案'),
                 badge('纯程序白盒调节 · 零数值进 Prompt', theme.ok)
               ),
-              checkRow('启用灵魂行为档案调制', 'soulEnabled', '所有滑杆只作用于程序概率/节律，绝不向系统提示词注入任何数字'),
+              checkRow('启用灵魂行为档案调制', 'soulEnabled', '所有滑杆只作用于程序概率与节律，绝不向系统提示词注入任何数字'),
               h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 6 } },
                 field(`好奇与探索欲：${Math.round(Number(form.soulCuriosity) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.soulCuriosity, onChange: e => patchForm('soulCuriosity', Number(e.target.value)), style: { width: '100%' } })),
                 field(`夜猫子系数：${Math.round(Number(form.soulNightOwl) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.soulNightOwl, onChange: e => patchForm('soulNightOwl', Number(e.target.value)), style: { width: '100%' } })),
@@ -5407,8 +5982,7 @@ window.__ModuleLoader__.load({
                 field(`群聊活跃度：${Math.round(Number(form.soulChattiness) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.soulChattiness, onChange: e => patchForm('soulChattiness', Number(e.target.value)), style: { width: '100%' } })),
                 field(`群聊玩心/接梗：${Math.round(Number(form.soulTease) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.soulTease, onChange: e => patchForm('soulTease', Number(e.target.value)), style: { width: '100%' } })),
                 field(`表情包亲和度：${Math.round(Number(form.soulSticker) * 100)}%`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: form.soulSticker, onChange: e => patchForm('soulSticker', Number(e.target.value)), style: { width: '100%' } }))
-              ),
-              h('div', { style: { marginTop: 8 } }, h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '保存灵魂行为档案'))
+              )
             )
           );
         }
@@ -5428,318 +6002,121 @@ window.__ModuleLoader__.load({
           });
         }
 
-        if (curSub === 'owner') {
-          return h('div', null,
-            h('div', { style: cardStyle },
-              h('strong', null, '主人关系画像与人物分量'),
-              h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 10 } },
-                field('称呼', h('input', { style: inputStyle, value: portraitCall, onChange: e => setPortraitCall(e.target.value) })),
-                field('关系定位', h('input', { style: inputStyle, value: portraitRel, onChange: e => setPortraitRel(e.target.value) })),
-                field(`关系分量：${portraitWeight} / 100`, h('input', { type: 'range', min: 0, max: 100, value: portraitWeight, onChange: e => setPortraitWeight(Number(e.target.value)), style: { width: '100%', marginTop: 8 } }))
-              ),
-              field('私聊专属备注', h('input', { style: inputStyle, value: portraitNotes, onChange: e => setPortraitNotes(e.target.value) })),
-              h('div', { style: { marginTop: 10 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/profile', { target_qq: form.ownerQq, preferred_call: portraitCall, relationship: portraitRel, weight: portraitWeight, notes: portraitNotes }, '保存主人画像') }, '保存主人画像')
-              )
-            ),
-            h('div', { style: cardStyle },
-              h('strong', null, '📒 习惯小本本三元组 (S42) 与即时状态锚点 (M27)'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
-                checkRow('启用“习惯小本本”条件命中注入 (S42)', 'habitNotebookEnabled', '仅当前聊天命中关键词时才极轻注入，平时 0 字符'),
-                checkRow('近 3 小时即时状态防遗忘锚点 (M27)', 'recentFactGuardEnabled', '刚说完去洗澡/吃饭，短时间内绝不会失忆乱问')
-              ),
-              h('div', { style: { marginBottom: 10 } },
-                h('button', { style: btnStyle(false), disabled: saving, onClick: saveSettings }, '保存记忆守护开关')
-              ),
-              h('div', { style: { ...gridCols('1.2fr 1fr 1fr auto'), gap: 6, marginBottom: 10 } },
-                h('input', { style: inputStyle, placeholder: '习惯/关系（如：加班爱吃夜宵）', value: habitRel, onChange: e => setHabitRel(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: '适用条件（如：晚上10点后）', value: habitCond, onChange: e => setHabitCond(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: '已知反例（如：减肥期除外）', value: habitAnti, onChange: e => setHabitAnti(e.target.value) }),
-                h('button', {
-                  style: btnStyle(true), disabled: saving || !habitRel.trim(),
-                  onClick: async () => {
-                    const r = await postApi('/habits/upsert', { subject: '主人', relation: habitRel.trim(), condition: habitCond.trim(), counterexample: habitAnti.trim() }, '写入习惯小本本');
-                    if (r?.ok) { setHabitRel(''); setHabitCond(''); setHabitAnti(''); }
-                  },
-                }, '记一笔')
-              ),
-              ...(data?.tier_telemetry?.habits || []).map(hb => h('div', { key: hb.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', marginBottom: 6, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
-                h('div', null,
-                  h('strong', null, `${hb.subject} · ${hb.relation}`), ' ',
-                  hb.condition && badge(`条件: ${hb.condition}`, theme.accent), ' ',
-                  hb.counterexample && badge(`反例: ${hb.counterexample}`, theme.warn)
-                ),
-                h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/habits/delete', { id: hb.id }, '删除习惯记录') }, '删')
-              )),
-              !(data?.tier_telemetry?.habits || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '小本本还是空的，可以手动记几条或聊天中让大肥鱼自动记录。')
-            )
-          );
-        }
-
-        if (curSub === 'learning') {
-          const abwList = data?.tier_telemetry?.anti_brainwash || [];
-          return h('div', null,
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
-                h('strong', null, '🛡️ 核心人格/偏好抗洗脑演变门槛 (S41)'),
-                badge(form.antiBrainwashEnabled ? `门槛：≥${form.antiBrainwashMinOcc}次 且 ≥${form.antiBrainwashMinDays}天` : '已关闭', form.antiBrainwashEnabled ? theme.ok : theme.sub)
-              ),
-              h('div', { style: { ...gridCols('1.4fr 0.8fr 0.8fr auto'), gap: 8, alignItems: 'end' } },
-                checkRow('启用抗洗脑演变门槛', 'antiBrainwashEnabled', '防单次玩笑带偏核心人设'),
-                field('最少独立经历(次)', h('input', { style: inputStyle, type: 'number', min: 1, max: 10, value: form.antiBrainwashMinOcc, onChange: e => patchForm('antiBrainwashMinOcc', e.target.value) })),
-                field('最少跨越天数', h('input', { style: inputStyle, type: 'number', min: 1, max: 180, value: form.antiBrainwashMinDays, onChange: e => patchForm('antiBrainwashMinDays', e.target.value) })),
-                h('button', { style: { ...btnStyle(true), marginBottom: 10 }, disabled: saving, onClick: saveSettings }, '保存门槛')
-              ),
-              abwList.length > 0 && h('div', { style: { marginTop: 8 } },
-                abwList.slice(0, 6).map(it => h('div', { key: it.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 9px', marginBottom: 5, borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
-                  h('span', null, h('strong', null, it.title), ' ', badge(`${it.occurrenceCount}/${form.antiBrainwashMinOcc}次 · ${it.spanDays}/${form.antiBrainwashMinDays}天`, theme.accent), ' ', h('span', { style: { color: theme.sub } }, it.proposedPatch?.slice(0, 48))),
-                  h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/persona/anti-brainwash/delete', { id: it.id }, '移除观察项') }, '清')
-                ))
-              )
-            ),
-            h(LearningWorkbenchPanel, {
-              theme,
-              isMobile,
-              cardStyle,
-              inputStyle,
-              btnStyle,
-              badge,
-              gridCols,
-              setMsg,
-              fmtTime,
-            })
-          );
-        }
-
-        if (curSub === 'diary') {
-          return h('div', { style: cardStyle },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-              h('strong', null, '日记与清晨梦境'),
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/diaries/auto', { kind: 'diary' }, '生成今日晚安日记') }, '🌙 写今日日记'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/diaries/auto', { kind: 'dream' }, '生成清晨梦境') }, '☁️ 记清晨梦境')
-              )
-            ),
-            h('div', { style: { ...gridCols('120px 1fr auto'), marginTop: 10, marginBottom: 10 } },
-              h('select', { style: inputStyle, value: newDiaryKind, onChange: e => setNewDiaryKind(e.target.value) }, h('option', { value: 'diary' }, '日记'), h('option', { value: 'dream' }, '梦境'), h('option', { value: 'creation' }, '创作')),
-              h('input', { style: inputStyle, placeholder: '手动记录一段日记或梦境...', value: newDiaryText, onChange: e => setNewDiaryText(e.target.value) }),
-              h('button', { style: btnStyle(true), disabled: saving || !newDiaryText.trim(), onClick: async () => { await postApi('/diaries', { kind: newDiaryKind, content: newDiaryText.trim() }, '写入日记'); setNewDiaryText(''); } }, '写入')
-            ),
-            ...(data?.diaries || []).map(d => h('div', { key: d.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5, lineHeight: 1.55 } },
-              badge(d.kind), ' ', h('span', { style: { color: theme.sub, fontSize: 11.5 } }, d.date), d.title ? ` · ${d.title}` : '',
-              h('div', { style: { marginTop: 4 } }, d.content)
-            ))
-          );
-        }
-
-        // 默认 sub = memory：使用统一纯 React 记忆工作台面板
-        return h(MemoryWorkbenchPanel, {
-          theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols,
-          saving, setMsg, fmtTime, data, postApi,
-          memPageState, loadMemoriesPage,
-          memKindFilter, setMemKindFilter, memSearch, setMemSearch, memPageSize, setMemPageSize,
-          newCoreLabel, setNewCoreLabel, newCoreContent, setNewCoreContent,
-          newMemKind, setNewMemKind, newMemText, setNewMemText, newMemImprint, setNewMemImprint,
-        });
-      };
-
-      // ========== 模块 6：诊断与备份 ==========
-      const renderCompactionPanel = () => {
-        const comp = data?.compaction || {};
-        const sessions = Array.isArray(comp.sessions) ? comp.sessions : [];
-        const fmt = n => Number(n || 0).toLocaleString('zh-CN');
-        const saveCompaction = () => postApi('/compaction/settings', {
-          enabled: !!form.compEnabled,
-          thresholdRatio: Math.max(0.03, Math.min(0.8, (Number(form.compThresholdPct) || 12) / 100)),
-          retainTokens: Math.max(1000, Math.min(120000, Number(form.compRetainTokens) || 15000)),
-          maxTokens: Math.max(500, Math.min(16384, Number(form.compMaxTokens) || 6000)),
-        }, '保存压缩设置');
+        // owner：主人画像 + 习惯小本本 + 稳定人物断言 + 跨平台受控认人
+        const pa = data?.people_align || { stats: { links: 0, candidates: 0 }, pending: [], links: [] };
+        const assertions = data?.tier_telemetry?.assertions || [];
         return h('div', null,
           h('div', { style: cardStyle },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 } },
-              h('strong', null, '上下文压缩'),
-              badge(comp.engine === 'dafeiyu-clean-summary' ? '大肥鱼独立摘要器' : '未连接', theme.accent)
+            h('strong', null, '主人关系画像与人物分量'),
+            h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 10 } },
+              field('称呼', h('input', { style: inputStyle, value: portraitCall, onChange: e => setPortraitCall(e.target.value) })),
+              field('关系定位', h('input', { style: inputStyle, value: portraitRel, onChange: e => setPortraitRel(e.target.value) })),
+              field(`关系分量：${portraitWeight} / 100`, h('input', { type: 'range', min: 0, max: 100, value: portraitWeight, onChange: e => setPortraitWeight(Number(e.target.value)), style: { width: '100%', marginTop: 8 } }))
             ),
-            h('div', { style: { fontSize: 12, color: theme.sub, lineHeight: 1.65, marginBottom: 10 } },
-              '大肥鱼会话用独立的后台摘要器压缩旧历史：不带小鲸鱼人格、不复述旧工具、只输出客观交接摘要；其它 chat 会话仍走 DSH 原生压缩。自动压缩在每条消息发出前检查。'
-            ),
-            checkRow('启用自动上下文压缩', 'compEnabled', '超过触发阈值时，下一条消息前先压一次旧历史，再正常回复'),
-            h('div', { style: gridCols('1fr 1fr 1fr') },
-              field('触发阈值 · %', h('input', {
-                style: inputStyle, type: 'number', min: 3, max: 80, step: 1,
-                value: form.compThresholdPct,
-                onChange: e => patchForm('compThresholdPct', e.target.value),
-              }), '模型窗口百分比，1M 窗口下 12% ≈ 12 万 tokens'),
-              field('保留最近 · tokens', h('input', {
-                style: inputStyle, type: 'number', min: 1000, max: 120000, step: 1000,
-                value: form.compRetainTokens,
-                onChange: e => patchForm('compRetainTokens', e.target.value),
-              }), '压完保留最近这么多上下文原文'),
-              field('摘要上限 · tokens', h('input', {
-                style: inputStyle, type: 'number', min: 500, max: 16384, step: 500,
-                value: form.compMaxTokens,
-                onChange: e => patchForm('compMaxTokens', e.target.value),
-              }), '交接摘要最多输出多少 tokens')
-            ),
-            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 } },
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveCompaction }, '💾 保存压缩设置'),
-              h('span', { style: { fontSize: 11.5, color: theme.sub } },
-                `当前：${form.compEnabled ? '自动开' : '自动关'} · 阈值 ${Math.round((Number(form.compThresholdPct) || 12) * 100) / 100}% · 保留 ${fmt(form.compRetainTokens)} · 摘要 ≤ ${fmt(form.compMaxTokens)}`
-              )
+            field('私聊专属备注', h('input', { style: inputStyle, value: portraitNotes, onChange: e => setPortraitNotes(e.target.value) })),
+            h('div', { style: { marginTop: 10 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/profile', { target_qq: form.ownerQq, preferred_call: portraitCall, relationship: portraitRel, weight: portraitWeight, notes: portraitNotes }, '保存主人画像') }, '保存主人画像')
             )
           ),
-          h('div', { style: { marginTop: 12 } },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 } },
-              h('strong', null, '存活会话的上下文状态'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => load() }, '↻ 刷新')
+          h('div', { style: cardStyle },
+            h('strong', null, '习惯小本本与即时记忆守护'),
+            h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
+              checkRow('习惯小本本条件命中注入', 'habitNotebookEnabled', '仅当前聊天命中关键词时才极轻注入，平时 0 字符'),
+              checkRow('近 3 小时即时状态防遗忘锚点', 'recentFactGuardEnabled', '刚说完去洗澡/吃饭，短时间内绝不会失忆乱问')
             ),
-            !sessions.length && h('div', { style: { ...cardStyle, fontSize: 12.5, color: theme.sub } },
-              '暂时没有存活的大肥鱼会话。先在 QQ 发一条消息把它唤醒，再回来查看和手动压缩。'
+            advancedDrawer('旧库兼容开关', ['memoryAutoSummaryEnabled'],
+              checkRow('旧库自动定时总结（仅降级兜底）', 'memoryAutoSummaryEnabled', '五阶段引擎已接管时仅用于旧库纪念日与表达反思兼容')
             ),
-            sessions.map(s => {
-              const themeColor = s.tokens >= s.threshold_tokens ? theme.danger : (s.percent >= (s.threshold_percent || 12) * 0.75 ? theme.warn : theme.ok);
-              return h('div', { key: s.session_id, style: { ...cardStyle, marginBottom: 10 } },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 } },
-                  h('strong', null, `${s.kind === 'group' ? '群聊' : '私聊'} · ${s.session_id}`),
-                  h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/compaction/compact', { session_id: s.session_id }, '立即压缩上下文') }, '⚡ 立即压缩')
-                ),
-                h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12.5, marginBottom: 6 } },
-                  h('span', null, `当前 ${fmt(s.tokens)} tokens`),
-                  h('span', { style: { color: theme.sub } }, `阈值 ${fmt(s.threshold_tokens)}（${s.threshold_percent}%）`),
-                  h('span', { style: { color: theme.sub } }, `窗口 ${fmt(s.context_window)}（${s.percent}%）`),
-                  h('span', { style: { color: theme.sub } }, `已压缩 ${s.compactions || 0} 次`),
-                  s.last_at ? h('span', { style: { color: theme.sub } }, `上次 ${new Date(s.last_at).toLocaleString('zh-CN')}`) : null
-                ),
-                progressBar(Math.min(100, s.percent), themeColor),
-                s.last_error ? h('div', { style: { marginTop: 6, fontSize: 12, color: theme.danger } }, `上次压缩报错：${s.last_error}`) : null,
-                s.last_summary ? h('div', {
-                  style: { marginTop: 8, padding: '8px 10px', borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, color: theme.sub, whiteSpace: 'pre-wrap', lineHeight: 1.55, maxHeight: 130, overflowY: 'auto' },
-                }, `上次摘要：${s.last_summary}`) : null,
-                h('div', { style: { marginTop: 6, fontSize: 11.5, color: theme.sub } },
-                  '立即压缩会尽量精简上下文，仅保留最后一条与摘要；日常按阈值自动压缩即可。'
+            h('div', { style: { ...gridCols('1.2fr 1fr 1fr auto'), gap: 6, marginTop: 12, marginBottom: 10 } },
+              h('input', { style: inputStyle, placeholder: '习惯/关系（如：加班爱吃夜宵）', value: habitRel, onChange: e => setHabitRel(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '适用条件（如：晚上10点后）', value: habitCond, onChange: e => setHabitCond(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '已知反例（如：减肥期除外）', value: habitAnti, onChange: e => setHabitAnti(e.target.value) }),
+              h('button', {
+                style: btnStyle(true), disabled: saving || !habitRel.trim(),
+                onClick: async () => {
+                  const r = await postApi('/habits/upsert', { subject: '主人', relation: habitRel.trim(), condition: habitCond.trim(), counterexample: habitAnti.trim() }, '写入习惯小本本');
+                  if (r?.ok) { setHabitRel(''); setHabitCond(''); setHabitAnti(''); }
+                },
+              }, '记一笔')
+            ),
+            ...(data?.tier_telemetry?.habits || []).map(hb => h('div', { key: hb.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 10px', marginBottom: 6, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+              h('div', null,
+                h('strong', null, `${hb.subject} · ${hb.relation}`), ' ',
+                hb.condition && badge(`条件: ${hb.condition}`, theme.accent), ' ',
+                hb.counterexample && badge(`反例: ${hb.counterexample}`, theme.warn)
+              ),
+              h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/habits/delete', { id: hb.id }, '删除习惯记录') }, '删')
+            )),
+            !(data?.tier_telemetry?.habits || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '小本本还是空的，可以手动记几条或聊天中让大肥鱼自动记录。')
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+              h('strong', null, '稳定人物断言档案（16 维防玩笑门控）'),
+              badge(`${assertions.length} 条`, theme.accent)
+            ),
+            h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 3 } }, '仅收录 direct_fact 事实；单值维度改口自动保留历史修订链，多值维度永不覆盖。'),
+            assertions.length > 0
+              ? h('div', { className: 'df-assert-wall' },
+                  ...assertions.map(a => h('span', { key: a.id, className: 'df-assert-chip' },
+                    h('strong', { style: { color: theme.accent, fontSize: 11 } }, a.dimension),
+                    h('span', null, a.value)
+                  ))
                 )
-              );
-            })
+              : h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 10 } }, '聊天提炼出稳定的喜好/习惯/居住地/底线后将自动展示在这里。')
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+              h('div', null,
+                h('strong', null, '跨平台受控认人（QQ ↔ 贴吧 / B站）'),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, '只存账号映射与公开昵称，绝不泄露聊天内容；候选须主人审批后才生效。')
+              ),
+              badge(`已绑定 ${pa.links?.length || 0} · 待审 ${pa.pending?.length || 0}`, theme.accent)
+            ),
+            checkRow('启用跨平台身份对齐认人', 'peopleAlignEnabled', '跨 QQ / 贴吧 / B站按审批绑定认出熟人，绝不泄露另一端账号'),
+            h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr 1fr auto', gap: 8, marginTop: 10, marginBottom: 12 } },
+              h('input', { style: inputStyle, placeholder: 'QQ 号', value: alignQqId, onChange: e => setAlignQqId(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: 'QQ 昵称', value: alignQqName, onChange: e => setAlignQqName(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '贴吧 ID/用户名', value: alignTbId, onChange: e => setAlignTbId(e.target.value) }),
+              h('input', { style: inputStyle, placeholder: '贴吧昵称', value: alignTbName, onChange: e => setAlignTbName(e.target.value) }),
+              h('button', {
+                style: btnStyle(true),
+                disabled: saving || !alignQqId.trim() || !alignTbId.trim(),
+                onClick: async () => {
+                  await postApi('/people/align/propose', {
+                    a: { platform: 'qq', id: alignQqId.trim(), name: alignQqName.trim() || alignQqId.trim() },
+                    b: { platform: 'tieba', id: alignTbId.trim(), name: alignTbName.trim() || alignTbId.trim() },
+                  }, '提交跨平台认人候选');
+                  setAlignQqId(''); setAlignQqName(''); setAlignTbId(''); setAlignTbName('');
+                },
+              }, '提交候选')
+            ),
+            (pa.pending || []).length > 0 && h('div', { style: { marginBottom: 12 } },
+              h('div', { style: { fontSize: 12, fontWeight: 600, color: theme.warn, marginBottom: 6 } }, '待审批候选'),
+              ...(pa.pending || []).map(c => h('div', { key: c.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+                h('span', null, `${c.a.platform}:${c.a.name} (${c.a.id})  ↔  ${c.b.platform}:${c.b.name} (${c.b.id})`),
+                h('div', { style: { display: 'flex', gap: 6 } },
+                  h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/people/align/approve', { id: c.id }, '批准跨平台绑定') }, '批准'),
+                  h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/people/align/reject', { id: c.id }, '拒绝候选') }, '拒绝')
+                )
+              ))
+            ),
+            h('div', { style: { fontSize: 12, fontWeight: 600, color: theme.sub, marginBottom: 4 } }, '已生效绑定'),
+            ...(pa.links || []).map(l => h('div', { key: l.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
+              badge(l.id, theme.ok), ' ',
+              Object.entries(l.identities || {}).map(([p, v]) => `${p}:${v.name}`).join('  ↔  ')
+            )),
+            !(pa.links || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无已生效的跨平台绑定。')
           )
         );
       };
 
-      const renderSystem = () => {
-        if (curSub === 'audit') {
-          const tiebaLinkOf = (row) => {
-            let d = {}, r = {};
-            try { if (row.detail_json) d = JSON.parse(row.detail_json); } catch {}
-            try { if (row.receipt_json) r = JSON.parse(row.receipt_json); } catch {}
-            const tid = String(row.thread_id || d.thread_id || r.thread_id || d.receipt?.thread_id || '').trim();
-            const pid = String(row.post_id || d.post_id || r.post_id || d.receipt?.post_id || '').trim();
-            const bar = String(row.bar || d.bar || '').trim();
-            if (/^\d+$/.test(tid)) {
-              const threadHref = `https://tieba.baidu.com/p/${tid}`;
-              const hasPid = /^\d+$/.test(pid);
-              const href = hasPid ? `${threadHref}?pid=${pid}&cid=0#${pid}` : threadHref;
-              return { href, label: hasPid ? '直达楼层' : '直达帖子', threadHref: hasPid ? threadHref : '' };
-            }
-            if (bar) {
-              return { href: `https://tieba.baidu.com/f?kw=${encodeURIComponent(bar)}`, label: `去${bar}吧`, threadHref: '' };
-            }
-            return null;
-          };
-          const linkEl = (link) => link && h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
-            h('a', {
-              href: link.href, target: '_blank', rel: 'noopener noreferrer',
-              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500, color: theme.accent, background: theme.soft, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
-            }, link.label),
-            link.threadHref && h('a', {
-              href: link.threadHref, target: '_blank', rel: 'noopener noreferrer',
-              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 7px', borderRadius: 999, fontSize: 11, color: theme.sub, background: theme.bg, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
-            }, '原帖')
-          );
-
-          const showQq = auditChannel === 'all' || auditChannel === 'qq';
-          const showTieba = auditChannel === 'all' || auditChannel === 'tieba';
-          const qqProactive = (data?.proactive || []).slice(0, 15);
-          const qqRecalls = (data?.recalls || []).slice(0, 15);
-          const tbOutbox = (data?.tieba_outbox || []).slice(0, 15);
-          const tbIdle = (data?.idle_activities || []).filter(a => String(a.kind || '').startsWith('tieba_') || (!String(a.kind || '').startsWith('bilibili_') && a.kind !== 'unified_heartbeat')).slice(0, 15);
-
-          return h('div', null,
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 } },
-              h('div', { className: 'df-subtab-bar', style: { marginBottom: 0 } },
-                [['all', '全渠道'], ['qq', 'QQ 活动'], ['tieba', '贴吧活动']].map(([k, lbl]) =>
-                  h('button', {
-                    key: k,
-                    className: 'df-subtab' + (auditChannel === k ? ' is-active' : ''),
-                    onClick: () => setAuditChannel(k),
-                  }, lbl)
-                )
-              ),
-              h('div', { style: { fontSize: 12, color: theme.sub } },
-                `QQ 记录 ${qqProactive.length + qqRecalls.length} 条 · 贴吧记录 ${tbOutbox.length + tbIdle.length} 条`
-              )
-            ),
-            showQq && h('div', { style: cardStyle },
-              h('strong', null, 'QQ 主动消息与撤回审计'),
-              ...qqProactive.map(p => h('div', { key: 'p-' + p.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
-                  badge('QQ 主动', theme.accent), ' ',
-                  badge(p.kind || 'proactive'), ' ',
-                  badge(p.status || 'sent', p.status === 'sent' ? theme.ok : theme.warn), ' ',
-                  p.created_at && h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(p.created_at) + ' '),
-                  (p.sent_text || p.reason || '').slice(0, 120)
-                )
-              )),
-              ...qqRecalls.map(r => h('div', { key: 'r-' + r.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.5 } },
-                badge('QQ 撤回', theme.warn), ' ',
-                r.created_at && h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(r.created_at) + ' '),
-                r.content_excerpt || '非文本'
-              )),
-              !(qqProactive.length + qqRecalls.length) && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无 QQ 主动或撤回记录。')
-            ),
-            showTieba && h('div', { style: cardStyle },
-              h('strong', null, '贴吧 Outbox 发件审计'),
-              ...tbOutbox.map(o => {
-                const link = tiebaLinkOf(o);
-                return h('div', { key: o.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                  h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
-                    badge(o.kind || o.action || 'reply'), ' ',
-                    badge(o.status, o.status === 'confirmed' ? theme.ok : theme.warn), ' ',
-                    h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(o.created_at)), ' ',
-                    `${o.bar}吧 · ${(o.body || o.title || '').slice(0, 100)}`
-                  ),
-                  linkEl(link)
-                );
-              }),
-              !tbOutbox.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无贴吧发件记录。')
-            ),
-            showTieba && h('div', { style: cardStyle },
-              h('strong', null, '贴吧日常逛吧与互动记录'),
-              ...tbIdle.map(a => {
-                const link = tiebaLinkOf(a);
-                return h('div', { key: a.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                  h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
-                    badge(a.kind || 'idle'), ' ',
-                    h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.created_at)), ' ',
-                    a.summary
-                  ),
-                  linkEl(link)
-                );
-              }),
-              !tbIdle.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无贴吧互动记录。')
-            )
-          );
-        }
-        if (curSub === 'governance') {
-          const pa = data?.people_align || { stats: { links: 0, candidates: 0 }, pending: [], links: [] };
-          const gateAudit = data?.phone_status?.action_gate_audit || [];
+      // ========== 模块 3：记忆与学习（长期记忆 / 维护与导入 / 表达学习） ==========
+      const renderMemory = () => {
+        if (curSub === 'maintenance') {
           const tele = data?.tier_telemetry || {};
           const clinic = clinicLive || tele.clinic || { healthy: true, totalIssues: 0, checks: [] };
           const mutations = tele.mutations || [];
-          const assertions = tele.assertions || [];
-          const chatCfg = data?.settings?.chat || {};
-          const reactEnabled = chatCfg.pre_reply_reaction_enabled === true;
-          const reactMode = chatCfg.pre_reply_reaction_mode || 'emotional_keep';
           return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
-            // 1. 记忆健康诊所（6 项毫秒级探针 + 一键自愈）
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
                 h('div', null,
@@ -5795,8 +6172,6 @@ window.__ModuleLoader__.load({
                 ))
               )
             ),
-
-            // 2. 30 天记忆时光机变更账本
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
                 h('div', null,
@@ -5824,51 +6199,6 @@ window.__ModuleLoader__.load({
               )),
               !mutations.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 6 } }, '暂无批量变更快照（执行诊所修复或两步纠错后将自动记录）。')
             ),
-
-            // 3. 人物稳定断言档案 + 群聊贴表情双轨开关
-            h('div', { style: gridCols('1.2fr 1fr') },
-              h('div', { style: cardStyle },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                  h('strong', null, '稳定人物断言档案（16 维防玩笑门控）'),
-                  badge(`${assertions.length} 条`, theme.accent)
-                ),
-                h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 3 } }, '仅收录 direct_fact 事实；单值维度改口自动保留历史修订链，多值维度永不覆盖。'),
-                assertions.length > 0
-                  ? h('div', { className: 'df-assert-wall' },
-                      ...assertions.map(a => h('span', { key: a.id, className: 'df-assert-chip' },
-                        h('strong', { style: { color: theme.accent, fontSize: 11 } }, a.dimension),
-                        h('span', null, a.value)
-                      ))
-                    )
-                  : h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 10 } }, '聊天提炼出稳定的喜好/习惯/居住地/底线后将自动展示在这里。')
-              ),
-              h('div', { style: cardStyle },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
-                  h('strong', null, 'QQ 群聊贴表情回应双轨制'),
-                  badge(reactEnabled ? (reactMode === 'processing_ack' ? '思考灯' : '情感保留') : '已关闭', reactEnabled ? theme.ok : theme.sub)
-                ),
-                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10 } }, '群聊回复前自动在原消息贴 QQ 表情：情感保留会按语境挑笑哭/爱心/赞并保留；思考灯在发完回复后自动撤回。'),
-                h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                  h('button', {
-                    style: btnStyle(!reactEnabled),
-                    disabled: saving,
-                    onClick: () => postApi('/settings', { chat: { ...chatCfg, pre_reply_reaction_enabled: false } }, '关闭群聊回复前贴表情'),
-                  }, '关闭'),
-                  h('button', {
-                    style: btnStyle(reactEnabled && reactMode === 'emotional_keep'),
-                    disabled: saving,
-                    onClick: () => postApi('/settings', { chat: { ...chatCfg, pre_reply_reaction_enabled: true, pre_reply_reaction_mode: 'emotional_keep' } }, '开启群聊情感贴表情（永久保留）'),
-                  }, '情感保留'),
-                  h('button', {
-                    style: btnStyle(reactEnabled && reactMode === 'processing_ack'),
-                    disabled: saving,
-                    onClick: () => postApi('/settings', { chat: { ...chatCfg, pre_reply_reaction_enabled: true, pre_reply_reaction_mode: 'processing_ack' } }, '开启群聊思考指示灯（发完撤回）'),
-                  }, '思考灯')
-                )
-              )
-            ),
-
-            // 4. 历史聊天导入 & JSONL 可移植备份
             h('div', { style: cardStyle },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
                 h('div', null,
@@ -5915,49 +6245,6 @@ window.__ModuleLoader__.load({
                 }, '分段导入至记忆缓冲')
               )
             ),
-
-            h('div', { style: cardStyle },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
-                h('div', null,
-                  h('strong', null, '跨平台受控认人（QQ ↔ 贴吧）'),
-                  h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, '只存账号映射与公开昵称，绝不存聊天内容；候选须主人审批后才生效。')
-                ),
-                badge(`已绑定 ${pa.links?.length || 0} · 待审 ${pa.pending?.length || 0}`, theme.accent)
-              ),
-              h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr 1fr auto', gap: 8, marginBottom: 12 } },
-                h('input', { style: inputStyle, placeholder: 'QQ 号', value: alignQqId, onChange: e => setAlignQqId(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: 'QQ 昵称', value: alignQqName, onChange: e => setAlignQqName(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: '贴吧 ID/用户名', value: alignTbId, onChange: e => setAlignTbId(e.target.value) }),
-                h('input', { style: inputStyle, placeholder: '贴吧昵称', value: alignTbName, onChange: e => setAlignTbName(e.target.value) }),
-                h('button', {
-                  style: btnStyle(true),
-                  disabled: saving || !alignQqId.trim() || !alignTbId.trim(),
-                  onClick: async () => {
-                    await postApi('/people/align/propose', {
-                      a: { platform: 'qq', id: alignQqId.trim(), name: alignQqName.trim() || alignQqId.trim() },
-                      b: { platform: 'tieba', id: alignTbId.trim(), name: alignTbName.trim() || alignTbId.trim() },
-                    }, '提交跨平台认人候选');
-                    setAlignQqId(''); setAlignQqName(''); setAlignTbId(''); setAlignTbName('');
-                  },
-                }, '提交候选')
-              ),
-              (pa.pending || []).length > 0 && h('div', { style: { marginBottom: 12 } },
-                h('div', { style: { fontSize: 12, fontWeight: 600, color: theme.warn, marginBottom: 6 } }, '待审批候选'),
-                ...(pa.pending || []).map(c => h('div', { key: c.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
-                  h('span', null, `${c.a.platform}:${c.a.name} (${c.a.id})  ↔  ${c.b.platform}:${c.b.name} (${c.b.id})`),
-                  h('div', { style: { display: 'flex', gap: 6 } },
-                    h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/people/align/approve', { id: c.id }, '批准跨平台绑定') }, '批准'),
-                    h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/people/align/reject', { id: c.id }, '拒绝候选') }, '拒绝')
-                  )
-                ))
-              ),
-              h('div', { style: { fontSize: 12, fontWeight: 600, color: theme.sub, marginBottom: 4 } }, '已生效绑定'),
-              ...(pa.links || []).map(l => h('div', { key: l.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12.5 } },
-                badge(l.id, theme.ok), ' ',
-                Object.entries(l.identities || {}).map(([p, v]) => `${p}:${v.name}`).join('  ↔  ')
-              )),
-              !(pa.links || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无已生效的跨平台绑定。')
-            ),
             h('div', { style: cardStyle },
               h('strong', null, '高危操作：一次性 Nonce 彻底擦除某用户记忆'),
               h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 4, marginBottom: 10 } }, '两步确认（2 分钟有效、绑定具体用户 ID、用后即废），级联清空记忆条目、向量、图谱关系与待总结缓冲。'),
@@ -5990,16 +6277,563 @@ window.__ModuleLoader__.load({
                 }, '② 确认彻底擦除')
               ),
               purgeNonce && h('div', { style: { fontSize: 11.5, color: theme.warn, marginTop: 8, fontFamily: 'monospace' } }, `已签发一次性 Nonce：${purgeNonce.slice(0, 12)}…（仅限 ${purgeTargetQq.trim()}）`)
+            )
+          );
+        }
+
+        if (curSub === 'learning') {
+          const abwList = data?.tier_telemetry?.anti_brainwash || [];
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, '自学习采纳与抗洗脑门槛'),
+                badge(form.antiBrainwashEnabled ? `门槛：≥${form.antiBrainwashMinOcc}次 且 ≥${form.antiBrainwashMinDays}天` : '抗洗脑已关闭', form.antiBrainwashEnabled ? theme.ok : theme.sub)
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('自动采纳高置信度表达与黑话', 'autoAdoptLearning', '关闭后所有新学词条先进入人工审查队列'),
+                checkRow('核心人格/偏好抗洗脑演变门槛', 'antiBrainwashEnabled', '防止单次玩笑或偶发吐槽带偏核心人设')
+              ),
+              advancedDrawer('高级门槛参数', [],
+                h('div', { style: { ...gridCols('1fr 1fr'), gap: 10 } },
+                  field('最少独立经历（次）', h('input', { style: inputStyle, type: 'number', min: 1, max: 10, value: form.antiBrainwashMinOcc, onChange: e => patchForm('antiBrainwashMinOcc', e.target.value) })),
+                  field('最少跨越天数', h('input', { style: inputStyle, type: 'number', min: 1, max: 180, value: form.antiBrainwashMinDays, onChange: e => patchForm('antiBrainwashMinDays', e.target.value) }))
+                )
+              ),
+              abwList.length > 0 && h('div', { style: { marginTop: 10 } },
+                abwList.slice(0, 6).map(it => h('div', { key: it.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 9px', marginBottom: 5, borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+                  h('span', null, h('strong', null, it.title), ' ', badge(`${it.occurrenceCount}/${form.antiBrainwashMinOcc}次 · ${it.spanDays}/${form.antiBrainwashMinDays}天`, theme.accent), ' ', h('span', { style: { color: theme.sub } }, it.proposedPatch?.slice(0, 48))),
+                  h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/persona/anti-brainwash/delete', { id: it.id }, '移除观察项') }, '清')
+                ))
+              )
+            ),
+            h(LearningWorkbenchPanel, {
+              theme,
+              isMobile,
+              cardStyle,
+              inputStyle,
+              btnStyle,
+              badge,
+              gridCols,
+              setMsg,
+              fmtTime,
+            })
+          );
+        }
+
+        // 默认 sub = items：统一纯 React 记忆工作台面板
+        return h(MemoryWorkbenchPanel, {
+          theme, isMobile, cardStyle, inputStyle, btnStyle, badge, gridCols,
+          saving, setMsg, fmtTime, data, postApi,
+          memPageState, loadMemoriesPage,
+          memKindFilter, setMemKindFilter, memSearch, setMemSearch, memPageSize, setMemPageSize,
+          newCoreLabel, setNewCoreLabel, newCoreContent, setNewCoreContent,
+          newMemKind, setNewMemKind, newMemText, setNewMemText, newMemImprint, setNewMemImprint,
+        });
+      };
+
+      // ========== 模块 8：感官与手机（世界感知与识图 / 手机操控与虚拟屏） ==========
+      const renderDevices = () => {
+        if (curSub === 'phone') {
+          const runPhoneProbe = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/probe`, { method: 'POST' });
+              const json = await res.json();
+              setPhoneProbe(json);
+              setMsg(json.ok ? `本地 ADB 已连接：${json.serial}` : `探测失败：${json.error || '未连接'}`);
+            } catch (err) {
+              setPhoneProbe({ ok: false, error: String(err?.message || err) });
+            } finally { setSaving(false); }
+          };
+          const runPhoneObserve = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'observe', screenshot: true }),
+              });
+              const json = await res.json();
+              setPhoneSnap(json);
+              setMsg(json.ok ? `已抓取屏幕 · ${json.elements_count || 0} 个界面元素` : `抓取失败：${json.reason || json.error || '未知错误'}`);
+              load();
+            } catch (err) {
+              setMsg('抓取屏幕失败：' + String(err?.message || err));
+            } finally { setSaving(false); }
+          };
+          const refreshPhoneSubagent = async () => {
+            try {
+              const [stRes, frRes] = await Promise.all([
+                fetch(`${API}/phone/subagent/status`, { cache: 'no-store' }),
+                fetch(`${API}/phone/subagent/frame`, { cache: 'no-store' }),
+              ]);
+              const stJson = await stRes.json();
+              const frJson = await frRes.json();
+              if (stJson?.ok) setPhoneSubStatus(stJson);
+              if (frJson?.ok) setPhoneSubFrame(frJson.frame || null);
+            } catch (err) {
+              setMsg('读取子 Agent 状态失败：' + String(err?.message || err));
+            }
+          };
+          const startPhoneSubTask = async () => {
+            if (!phoneTaskGoal.trim()) return;
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/subagent/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ goal: phoneTaskGoal.trim(), app: phoneTaskApp.trim() }),
+              });
+              const json = await res.json();
+              setMsg(json.ok ? `已派发后台虚拟屏任务：${json.task_id}` : `派发失败：${json.reason || json.error || '未知错误'}`);
+              if (json.ok) setPhoneTaskGoal('');
+              await refreshPhoneSubagent();
+            } catch (err) {
+              setMsg('派发失败：' + String(err?.message || err));
+            } finally { setSaving(false); }
+          };
+          const cancelPhoneSubTask = async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`${API}/phone/subagent/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              const json = await res.json();
+              setMsg(json.ok ? '已取消后台手机任务' : `取消失败：${json.reason || json.error}`);
+              await refreshPhoneSubagent();
+            } finally { setSaving(false); }
+          };
+          const subSummary = phoneSubStatus || data?.phone_subagent || {};
+          const activeSubTask = subSummary.active_task || null;
+          const recentSubTasks = subSummary.recent_tasks || [];
+          const recentPhone = data?.phone_status?.recent_actions || [];
+          const gateAudit = data?.phone_status?.action_gate_audit || [];
+          return h('div', null,
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                h('strong', null, '本地 ADB 手机操控'),
+                badge(form.phoneEnabled ? '已启用 · 仅主人私聊' : '未启用', form.phoneEnabled ? theme.ok : theme.sub)
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
+                checkRow('启用本地 ADB 手机操控', 'phoneEnabled'),
+                checkRow('动作反射闸门与高危二次确认', 'phoneActionGateEnabled', '拦截支付、转账、卸载等高危点击，要求主人 10 位口令确认'),
+                checkRow('常驻挂载工具 · 关闭则按关键词触发防稀释', 'phoneAlwaysMount'),
+                checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive'),
+                field('每分钟最大操作次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 120, value: form.phoneMaxActionsPerMin, onChange: e => patchForm('phoneMaxActionsPerMin', e.target.value) })),
+                field('ADB 可执行文件路径', h('input', { style: inputStyle, value: form.phoneAdbPath, onChange: e => patchForm('phoneAdbPath', e.target.value), placeholder: 'adb' })),
+                field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '172.28.0.1:5555' })),
+                field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mobileqq, tv.danmaku.bili, com.baidu.tieba' })),
+                field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) }))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
+                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneProbe }, '探测本地 ADB 连接'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/phone/action', { action: 'wake' }, '唤醒屏幕') }, '亮屏唤醒'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneObserve }, '抓取主屏预览')
+              ),
+              phoneProbe && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
+                phoneProbe.ok
+                  ? `已连接 ${phoneProbe.serial} · 分辨率 ${phoneProbe.screen?.width}×${phoneProbe.screen?.height} · 电源 ${phoneProbe.wakefulness} · 前台 ${phoneProbe.foreground}`
+                  : `未连接：${phoneProbe.error || '请确认本地 ADB 服务已开启'}`
+              )
             ),
             h('div', { style: cardStyle },
-              h('strong', null, 'ADB 手机操控条件反射闸门审计'),
-              ...(gateAudit || []).map((a, idx) => h('div', { key: idx, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
-                badge(a.allow ? '放行' : '拦截', a.allow ? theme.ok : theme.danger), ' ',
-                badge(a.stage || 'gate'), ' ',
-                h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.at)), ' ',
-                `${a.action || ''} · ${a.reason || ''}`
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                h('strong', null, '后台虚拟屏子 Agent · 独立视觉模型'),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  badge(form.phoneScreenOffMode ? '息屏无打扰模式' : '普通虚拟屏', theme.accent),
+                  badge(form.phoneVisionModel ? `视觉模型：${form.phoneVisionModel}` : '未填视觉模型', form.phoneVisionModel ? theme.ok : theme.warn)
+                )
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 4, lineHeight: 1.6 } },
+                '参考 DSH-Go 不打扰模式：通过 app_process64 创建独立无头虚拟屏，息屏时保持物理 OLED 黑屏运行、任务完成后自动恢复休眠；由独立视觉模型多步自主执行，不阻塞或污染大肥鱼主聊天。'
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 10 } },
+                checkRow('启用后台虚拟屏子 Agent (dafeiyu_phone_task)', 'phoneSubagentEnabled'),
+                checkRow('息屏后台运行 · 保持物理屏黑屏并在结束后恢复休眠', 'phoneScreenOffMode'),
+                checkRow('任务完成后主动通过 QQ 汇报结果', 'phoneNotifyComplete'),
+                field('视觉模型名称 (Model ID)', h('input', { style: inputStyle, value: form.phoneVisionModel, onChange: e => patchForm('phoneVisionModel', e.target.value), placeholder: '如 qwen2.5-vl-72b / gpt-4o / gemini-2.5-flash' })),
+                field('视觉模型 API Base URL (OpenAI 兼容)', h('input', { style: inputStyle, value: form.phoneVisionBase, onChange: e => patchForm('phoneVisionBase', e.target.value), placeholder: 'http://127.0.0.1:3020/v1 或外部 VLM 地址' })),
+                field('视觉模型 API Key', h('input', { style: inputStyle, type: 'password', value: form.phoneVisionKey, onChange: e => patchForm('phoneVisionKey', e.target.value), placeholder: '填写对应接口 Key' })),
+                field('单任务最大步数 (3~30)', h('input', { style: inputStyle, type: 'number', min: 3, max: 30, value: form.phoneMaxSteps, onChange: e => patchForm('phoneMaxSteps', e.target.value) })),
+                field('任务超时时间 · 秒 (30~600)', h('input', { style: inputStyle, type: 'number', min: 30, max: 600, value: form.phoneTaskTimeoutSec, onChange: e => patchForm('phoneTaskTimeoutSec', e.target.value) })),
+                field('虚拟屏宽 × 高 (推荐 720 × 1600)', h('div', { style: { display: 'flex', gap: 6 } },
+                  h('input', { style: inputStyle, type: 'number', min: 360, max: 1440, value: form.phoneDisplayWidth, onChange: e => patchForm('phoneDisplayWidth', e.target.value) }),
+                  h('input', { style: inputStyle, type: 'number', min: 640, max: 3200, value: form.phoneDisplayHeight, onChange: e => patchForm('phoneDisplayHeight', e.target.value) })
+                ))
+              ),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
+                h('button', { style: btnStyle(false), disabled: saving, onClick: refreshPhoneSubagent }, '刷新子 Agent 状态与画面'),
+                activeSubTask && h('button', { style: btnStyle(false, true), disabled: saving, onClick: cancelPhoneSubTask }, '急停当前后台任务')
+              ),
+              h('div', { style: { ...gridCols('2fr 1fr auto'), marginTop: 12, paddingTop: 12, borderTop: '1px dashed ' + theme.border } },
+                h('input', { style: inputStyle, placeholder: '测试派发后台任务，如：打开B站看看首页前三条视频标题', value: phoneTaskGoal, onChange: e => setPhoneTaskGoal(e.target.value) }),
+                h('input', { style: inputStyle, placeholder: '初始应用（可选：B站/贴吧/QQ/设置）', value: phoneTaskApp, onChange: e => setPhoneTaskApp(e.target.value) }),
+                h('button', { style: btnStyle(true), disabled: saving || !phoneTaskGoal.trim(), onClick: startPhoneSubTask }, '后台派单')
+              ),
+              activeSubTask && h('div', { style: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: theme.soft, border: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.6 } },
+                h('strong', null, `正在运行：${activeSubTask.goal}`), ' ',
+                badge(`第 ${activeSubTask.step}/${activeSubTask.max_steps} 步`, theme.accent), ' ',
+                activeSubTask.physical_screen_off && badge('物理屏保持黑屏', theme.ok),
+                ...(activeSubTask.steps || []).slice(-5).map((st, idx) => h('div', { key: idx, style: { color: theme.sub, marginTop: 3 } },
+                  `#${st.step} [${st.action}] ${st.detail}`
+                ))
+              ),
+              phoneSubFrame?.dataUrl && h('div', { style: { marginTop: 12, ...gridCols('220px 1fr'), alignItems: 'start' } },
+                h('img', { src: phoneSubFrame.dataUrl, alt: '后台虚拟屏最新画面', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } }),
+                h('div', { style: { fontSize: 12, color: theme.sub, lineHeight: 1.7 } },
+                  h('div', null, h('strong', { style: { color: theme.text } }, '后台虚拟屏最新截帧')),
+                  h('div', null, `任务：${phoneSubFrame.taskId} · 第 ${phoneSubFrame.step} 步`),
+                  h('div', null, `分辨率：${phoneSubFrame.width}×${phoneSubFrame.height} · 识别到 ${phoneSubFrame.elementsCount || 0} 个无障碍控件`),
+                  h('div', null, `抓取时间：${fmtTime(phoneSubFrame.at)}`)
+                )
+              ),
+              recentSubTasks.length > 0 && h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid ' + theme.border } },
+                h('strong', { style: { fontSize: 12.5 } }, `最近后台任务记录 (${recentSubTasks.length})`),
+                ...recentSubTasks.slice(0, 5).map(t => h('div', { key: t.id, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                  badge(t.status, t.status === 'completed' ? theme.ok : t.status === 'failed' ? theme.danger : theme.warn), ' ',
+                  h('strong', null, t.goal), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11 } }, `(${t.step} 步 · ${fmtTime(t.started_at)})`),
+                  t.summary && h('div', { style: { color: theme.sub, marginTop: 2 } }, t.summary)
+                ))
+              )
+            ),
+            phoneSnap && phoneSnap.ok && h('div', { style: cardStyle },
+              h('strong', null, `屏幕实况 · ${phoneSnap.foreground || '当前界面'}`),
+              h('div', { style: { ...gridCols('240px 1fr'), marginTop: 10, alignItems: 'start' } },
+                phoneSnap.screenshot_data_url
+                  ? h('img', { src: phoneSnap.screenshot_data_url, alt: '手机截屏', style: { width: '100%', borderRadius: 12, border: '1px solid ' + theme.border } })
+                  : h('div', { style: { fontSize: 12, color: theme.sub } }, '未获取到截屏图像'),
+                h('div', { style: { maxHeight: 360, overflowY: 'auto', fontSize: 12, lineHeight: 1.7, color: theme.text } },
+                  (phoneSnap.elements || []).length
+                    ? phoneSnap.elements.map((el, i) => h('div', { key: i, style: { padding: '2px 0', borderBottom: '1px solid ' + theme.border } }, el))
+                    : h('div', { style: { color: theme.sub } }, phoneSnap.ui_error || '未解析到可交互元素')
+                )
+              )
+            ),
+            h('div', { style: gridCols('1fr 1fr') },
+              h('div', { style: cardStyle },
+                h('strong', null, '最近手机操控记录'),
+                ...recentPhone.map((a, idx) => h('div', { key: idx, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                  badge(a.action, a.ok ? theme.ok : theme.warn), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.at)), ' ',
+                  a.detail || ''
+                )),
+                !recentPhone.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无手机操控记录。')
+              ),
+              h('div', { style: cardStyle },
+                h('strong', null, 'ADB 条件反射闸门审计'),
+                ...(gateAudit || []).map((a, idx) => h('div', { key: idx, style: { padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                  badge(a.allow ? '放行' : '拦截', a.allow ? theme.ok : theme.danger), ' ',
+                  badge(a.stage || 'gate'), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(a.at)), ' ',
+                  `${a.action || ''} · ${a.reason || ''}`
+                )),
+                !gateAudit.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无条件反射闸门审计记录。')
+              )
+            )
+          );
+        }
+
+        // 默认 sub = perception：世界感知、多模态识图与后台探索
+        const exp = data?.tier_telemetry?.exploration || { queued: 0, done: 0, shared: 0, items: [] };
+        return h('div', null,
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, '天气、RSS 与多模态感官总控'),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/weather/refresh', {}, '刷新天气') }, '刷新天气')
+            ),
+            h('div', { style: { fontSize: 12.5, marginBottom: 10, color: theme.sub } },
+              data?.weather ? `实况 ${data.weather.city}：${data.weather.text} ${data.weather.temp_c}°C · ${data.weather.source}` : '尚未拉取实况天气'
+            ),
+            h('div', { style: gridCols('1fr 1fr') },
+              field('所在城市', h('input', { style: inputStyle, value: form.city, onChange: e => patchForm('city', e.target.value) })),
+              field('天气源', h('select', { style: inputStyle, value: form.weatherProvider, onChange: e => patchForm('weatherProvider', e.target.value) },
+                h('option', { value: 'openmeteo' }, 'Open-Meteo'), h('option', { value: 'qweather' }, '和风天气 QWeather')
               )),
-              !gateAudit.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无条件反射闸门审计记录。')
+              field('RSS 资讯源地址', h('input', { style: inputStyle, value: form.newsRss, onChange: e => patchForm('newsRss', e.target.value) })),
+              field('识别副本最大边长 · px', h('input', { style: inputStyle, type: 'number', min: 512, max: 2048, step: 128, value: form.visionMaxDim, onChange: e => patchForm('visionMaxDim', e.target.value) }))
+            ),
+            h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 4 } },
+              checkRow('允许安全读取公开网页', 'webFetchEnabled'),
+              checkRow('入站图片预打标触发记忆召回', 'mediaSenseEnabled', '纯图或短句配图也能触发记忆、黑话与梗Wiki 召回')
+            ),
+            advancedDrawer('高级多模态与感知开关', [
+              'gifStoryboardEnabled', 'visionCompressEnabled', 'officeDocParseEnabled',
+              'weatherShiftAlert', 'explorationEnabled',
+            ],
+              h('div', null,
+                h('div', { style: gridCols('1fr 1fr') },
+                  checkRow('GIF 动图 4 帧时序拼图理解', 'gifStoryboardEnabled', '不再只看静止第 1 帧'),
+                  checkRow('原图留底与压缩识别副本分离', 'visionCompressEnabled', '大图自动压缩再送 VLM，显著节省视觉 Token'),
+                  checkRow('QQ 办公文档自动解析', 'officeDocParseEnabled', '支持 .pdf / .docx / .xlsx / .pptx 正文预览'),
+                  checkRow('天气剧变与灾害预警主动关心', 'weatherShiftAlert', '暴雨、台风或气温骤降时主动提醒主人'),
+                  checkRow('目标驱动后台自主探索', 'explorationEnabled', '按主人兴趣或纪念日在后台调研公开资料')
+                ),
+                h('div', { style: { ...gridCols('1fr 1fr 1fr'), marginTop: 10 } },
+                  field('独立识图 API Base', h('input', { style: inputStyle, placeholder: '留空自动复用手机视觉配置', value: form.visionApiBase, onChange: e => patchForm('visionApiBase', e.target.value) })),
+                  field('独立识图模型名', h('input', { style: inputStyle, placeholder: '如 hy4flash / qwen-vl', value: form.visionModel, onChange: e => patchForm('visionModel', e.target.value) })),
+                  field('独立识图 API Key', h('input', { style: inputStyle, type: 'password', value: form.visionApiKey, onChange: e => patchForm('visionApiKey', e.target.value) }))
+                )
+              )
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+              h('strong', null, `目标驱动后台自主探索 · 待查 ${exp.queued || 0} / 待聊 ${exp.done || 0}`),
+              h('button', { style: btnStyle(false), disabled: saving || !(exp.queued > 0), onClick: () => postApi('/exploration/run', {}, '执行 1 次后台兴趣探索') }, '立即探索 1 个主题')
+            ),
+            h('div', { style: { ...gridCols('1fr auto'), gap: 8, marginBottom: 10 } },
+              h('input', { style: inputStyle, placeholder: '添加想让大肥鱼偷偷查资料的兴趣主题（如：京都赏樱、某部新番）...', value: exploreInput, onChange: e => setExploreInput(e.target.value) }),
+              h('button', { style: btnStyle(true), disabled: saving || !exploreInput.trim(), onClick: async () => { const r = await postApi('/exploration/add', { topic: exploreInput.trim() }, '添加探索主题'); if (r?.ok) setExploreInput(''); } }, '加入探索队列')
+            ),
+            ...(exp.items || []).map(it => h('div', { key: it.id, style: { padding: '7px 10px', marginBottom: 6, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 } },
+                h('span', null, h('strong', null, it.topic), ' ', badge(it.status === 'queued' ? '待调研' : it.status === 'done' ? '已查好待聊' : '已分享', it.status === 'done' ? theme.ok : theme.sub)),
+                h('button', { style: btnStyle(false, true), disabled: saving, onClick: () => postApi('/exploration/delete', { id: it.id }, '删除探索主题') }, '删')
+              ),
+              it.findings && h('div', { style: { color: theme.sub, marginTop: 4 } }, it.findings)
+            )),
+            !(exp.items || []).length && h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无探索主题，可在上方手动添加或由记忆/纪念日自动种草。')
+          )
+        );
+      };
+
+      // ========== 模块 6：诊断与备份 ==========
+      const renderCompactionPanel = () => {
+        const comp = data?.compaction || {};
+        const sessions = Array.isArray(comp.sessions) ? comp.sessions : [];
+        const fmt = n => Number(n || 0).toLocaleString('zh-CN');
+        const saveCompaction = () => postApi('/compaction/settings', {
+          enabled: !!form.compEnabled,
+          thresholdRatio: Math.max(0.03, Math.min(0.8, (Number(form.compThresholdPct) || 12) / 100)),
+          retainTokens: Math.max(1000, Math.min(120000, Number(form.compRetainTokens) || 15000)),
+          maxTokens: Math.max(500, Math.min(16384, Number(form.compMaxTokens) || 6000)),
+        }, '保存压缩设置');
+        return h('div', null,
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 } },
+              h('strong', null, '上下文压缩'),
+              badge(comp.engine === 'dafeiyu-clean-summary' ? '大肥鱼独立摘要器' : '未连接', theme.accent)
+            ),
+            h('div', { style: { fontSize: 12, color: theme.sub, lineHeight: 1.65, marginBottom: 10 } },
+              '大肥鱼会话用独立的后台摘要器压缩旧历史：不带小鲸鱼人格、不复述旧工具、只输出客观交接摘要；其它 chat 会话仍走 DSH 原生压缩。自动压缩在每条消息发出前检查。'
+            ),
+            checkRow('启用自动上下文压缩', 'compEnabled', '超过触发阈值时，下一条消息前先压一次旧历史，再正常回复'),
+            h('div', { style: gridCols('1fr 1fr 1fr') },
+              field('触发阈值 · %', h('input', {
+                style: inputStyle, type: 'number', min: 3, max: 80, step: 1,
+                value: form.compThresholdPct,
+                onChange: e => patchForm('compThresholdPct', e.target.value),
+              }), '模型窗口百分比，1M 窗口下 12% ≈ 12 万 tokens'),
+              field('保留最近 · tokens', h('input', {
+                style: inputStyle, type: 'number', min: 1000, max: 120000, step: 1000,
+                value: form.compRetainTokens,
+                onChange: e => patchForm('compRetainTokens', e.target.value),
+              }), '压完保留最近这么多上下文原文'),
+              field('摘要上限 · tokens', h('input', {
+                style: inputStyle, type: 'number', min: 500, max: 16384, step: 500,
+                value: form.compMaxTokens,
+                onChange: e => patchForm('compMaxTokens', e.target.value),
+              }), '交接摘要最多输出多少 tokens')
+            ),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: saveCompaction }, '保存压缩设置'),
+              h('span', { style: { fontSize: 11.5, color: theme.sub } },
+                `当前：${form.compEnabled ? '自动开' : '自动关'} · 阈值 ${Math.round((Number(form.compThresholdPct) || 12) * 100) / 100}% · 保留 ${fmt(form.compRetainTokens)} · 摘要 ≤ ${fmt(form.compMaxTokens)}`
+              )
+            )
+          ),
+          h('div', { style: { marginTop: 12 } },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 } },
+              h('strong', null, `已有大肥鱼会话的上下文状态 (${sessions.length})`),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: () => load() }, '刷新')
+            ),
+            !sessions.length && h('div', { style: { ...cardStyle, fontSize: 12.5, color: theme.sub } },
+              '暂时没有大肥鱼会话记录。先在 QQ 发一条消息把它唤醒，再回来查看和手动压缩。'
+            ),
+            sessions.map(s => {
+              const themeColor = s.tokens >= s.threshold_tokens ? theme.danger : (s.percent >= (s.threshold_percent || 12) * 0.75 ? theme.warn : theme.ok);
+              const sizeMb = s.size_bytes > 0 ? (s.size_bytes >= 1048576 ? `${(s.size_bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(s.size_bytes / 1024))} KB`) : '';
+              return h('div', { key: s.session_id, style: { ...cardStyle, marginBottom: 10 } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                    h('strong', null, `${s.kind === 'group' ? '群聊' : '私聊'} · ${s.session_id}`),
+                    badge(s.live !== false ? '运行中' : '休眠中 · 压缩时自动唤醒', s.live !== false ? theme.ok : theme.sub),
+                    sizeMb && badge(`历史 ${sizeMb}`, theme.sub)
+                  ),
+                  h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/compaction/compact', { session_id: s.session_id }, '立即压缩上下文') }, '立即压缩')
+                ),
+                h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12.5, marginBottom: 6, fontVariantNumeric: 'tabular-nums' } },
+                  h('span', null, s.live !== false ? `当前 ${fmt(s.tokens)} tokens` : (s.tokens > 0 ? `最近记录约 ${fmt(s.tokens)} tokens` : '休眠待测算')),
+                  h('span', { style: { color: theme.sub } }, `阈值 ${fmt(s.threshold_tokens)}（${s.threshold_percent}%）`),
+                  h('span', { style: { color: theme.sub } }, `窗口 ${fmt(s.context_window)}（${s.percent}%）`),
+                  s.live !== false && h('span', { style: { color: theme.sub } }, `已压缩 ${s.compactions || 0} 次`),
+                  s.last_at ? h('span', { style: { color: theme.sub } }, `${s.live !== false ? '上次压缩' : '最近活跃'} ${new Date(s.last_at).toLocaleString('zh-CN')}`) : null
+                ),
+                progressBar(Math.min(100, s.percent), themeColor),
+                s.last_error ? h('div', { style: { marginTop: 6, fontSize: 12, color: theme.danger } }, `上次压缩报错：${s.last_error}`) : null,
+                s.last_summary ? h('div', {
+                  style: { marginTop: 8, padding: '8px 10px', borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12, color: theme.sub, whiteSpace: 'pre-wrap', lineHeight: 1.55, maxHeight: 130, overflowY: 'auto' },
+                }, `上次摘要：${s.last_summary}`) : null,
+                h('div', { style: { marginTop: 6, fontSize: 11.5, color: theme.sub } },
+                  '立即压缩会尽量精简上下文，仅保留最后一条与摘要；日常按阈值自动压缩即可。'
+                )
+              );
+            })
+          )
+        );
+      };
+
+      const renderSystem = () => {
+        if (curSub === 'audit') {
+          const tiebaLinkOf = (row) => {
+            let d = {}, r = {};
+            try { if (row.detail_json) d = JSON.parse(row.detail_json); } catch {}
+            try { if (row.receipt_json) r = JSON.parse(row.receipt_json); } catch {}
+            const tid = String(row.thread_id || d.thread_id || r.thread_id || d.receipt?.thread_id || '').trim();
+            const pid = String(row.post_id || d.post_id || r.post_id || d.receipt?.post_id || '').trim();
+            const bar = String(row.bar || d.bar || '').trim();
+            if (/^\d+$/.test(tid)) {
+              const threadHref = `https://tieba.baidu.com/p/${tid}`;
+              const hasPid = /^\d+$/.test(pid);
+              const href = hasPid ? `${threadHref}?pid=${pid}&cid=0#${pid}` : threadHref;
+              return { href, label: hasPid ? '直达楼层' : '直达帖子', threadHref: hasPid ? threadHref : '' };
+            }
+            if (bar) {
+              return { href: `https://tieba.baidu.com/f?kw=${encodeURIComponent(bar)}`, label: `去${bar}吧`, threadHref: '' };
+            }
+            return null;
+          };
+          const linkEl = (link) => link && h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+            h('a', {
+              href: link.href, target: '_blank', rel: 'noopener noreferrer',
+              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500, color: theme.accent, background: theme.soft, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
+            }, link.label),
+            link.threadHref && h('a', {
+              href: link.threadHref, target: '_blank', rel: 'noopener noreferrer',
+              style: { display: 'inline-flex', alignItems: 'center', padding: '2px 7px', borderRadius: 999, fontSize: 11, color: theme.sub, background: theme.bg, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
+            }, '原帖')
+          );
+
+          const showQq = auditChannel === 'all' || auditChannel === 'qq';
+          const showTieba = auditChannel === 'all' || auditChannel === 'tieba';
+          const showBili = auditChannel === 'all' || auditChannel === 'bilibili';
+          const qqProactive = (data?.proactive || []).slice(0, 15);
+          const qqRecalls = (data?.recalls || []).slice(0, 15);
+          const tbOutbox = (data?.tieba_outbox || []).slice(0, 25);
+          const tbIdle = (data?.idle_activities || [])
+            .filter(a => {
+              const k = String(a.kind || '');
+              return k === 'tieba_browse' || k === 'tieba_sign' || (k.startsWith('tieba_') && k !== 'tieba_inbox_reply' && k !== 'tieba_reply');
+            })
+            .slice(0, 25);
+          const tbUnified = [
+            ...tbOutbox.map(o => ({
+              key: 'ob-' + o.id,
+              at: Number(o.created_at) || 0,
+              tag: o.kind === 'tieba.post' ? '发新帖' : '回帖发件',
+              status: o.status,
+              statusOk: o.status === 'confirmed',
+              text: `${o.bar}吧 · ${(o.body || o.title || '').slice(0, 120)}`,
+              link: tiebaLinkOf(o),
+            })),
+            ...tbIdle.map(a => ({
+              key: 'id-' + a.id,
+              at: Number(a.created_at) || 0,
+              tag: a.kind === 'tieba_sign' ? '每日签到' : '逛吧读帖',
+              status: '',
+              statusOk: true,
+              text: a.summary || '',
+              link: tiebaLinkOf(a),
+            })),
+          ].sort((a, b) => b.at - a.at).slice(0, 30);
+
+          const biliUnified = [
+            ...(data?.bilibili_watched || []).map(w => ({
+              key: 'bw-' + (w.bvid || w.id),
+              at: Number(w.created_at || w.watched_at || 0),
+              tag: w.source_mode ? `刷站 · ${w.source_mode}` : 'B站刷站',
+              status: w.has_subtitles ? '已读字幕' : '',
+              statusOk: true,
+              text: `《${w.title || w.bvid}》${w.author ? ` · UP: ${w.author}` : ''}${w.summary ? ` — ${w.summary.slice(0, 110)}` : ''}`,
+              href: w.bvid ? `https://www.bilibili.com/video/${w.bvid}` : '',
+            })),
+            ...(data?.bilibili_outbox || []).map(o => ({
+              key: 'bo-' + o.id,
+              at: Number(o.created_at || 0),
+              tag: o.kind || 'B站互动',
+              status: o.status || '',
+              statusOk: o.status === 'confirmed',
+              text: `${o.bvid ? `${o.bvid} · ` : ''}${(o.body || o.title || '').slice(0, 120)}${o.error ? `（失败：${o.error}）` : ''}`,
+              href: o.bvid ? `https://www.bilibili.com/video/${o.bvid}` : '',
+            })),
+          ].sort((a, b) => b.at - a.at).slice(0, 30);
+
+          return h('div', null,
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 } },
+              h('div', { className: 'df-subtab-bar', style: { marginBottom: 0 } },
+                [['all', '全渠道'], ['qq', 'QQ 活动'], ['tieba', '贴吧活动'], ['bilibili', 'B站活动']].map(([k, lbl]) =>
+                  h('button', {
+                    key: k,
+                    className: 'df-subtab' + (auditChannel === k ? ' is-active' : ''),
+                    onClick: () => setAuditChannel(k),
+                  }, lbl)
+                )
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, fontVariantNumeric: 'tabular-nums' } },
+                `QQ ${qqProactive.length + qqRecalls.length} · 贴吧 ${tbUnified.length} · B站 ${biliUnified.length}`
+              )
+            ),
+            showQq && h('div', { style: cardStyle },
+              h('strong', null, 'QQ 主动消息与撤回审计'),
+              ...qqProactive.map(p => h('div', { key: 'p-' + p.id, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
+                  badge('QQ 主动', theme.accent), ' ',
+                  badge(p.kind || 'proactive'), ' ',
+                  badge(p.status || 'sent', p.status === 'sent' ? theme.ok : theme.warn), ' ',
+                  p.created_at && h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(p.created_at) + ' '),
+                  (p.sent_text || p.reason || '').slice(0, 120)
+                )
+              )),
+              ...qqRecalls.map(r => h('div', { key: 'r-' + r.id, style: { padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12, lineHeight: 1.5 } },
+                badge('QQ 撤回', theme.warn), ' ',
+                r.created_at && h('span', { style: { color: theme.sub, fontSize: 11 } }, fmtTime(r.created_at) + ' '),
+                r.content_excerpt || '非文本'
+              )),
+              !(qqProactive.length + qqRecalls.length) && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无 QQ 主动或撤回记录。')
+            ),
+            showTieba && h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
+                h('strong', null, `贴吧统一活动审计（发件 + 逛吧 + 签到 · ${tbUnified.length} 条）`),
+                !tb.logged_in && badge('贴吧 Cookie 未通过核验 · 仅逛吧可读', theme.warn)
+              ),
+              ...tbUnified.map(item => h('div', { key: item.key, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
+                  badge(item.tag, item.tag === '逛吧读帖' ? theme.accent : theme.ok), ' ',
+                  item.status && badge(item.status, item.statusOk ? theme.ok : theme.warn), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11, fontVariantNumeric: 'tabular-nums' } }, fmtTime(item.at)), ' ',
+                  item.text
+                ),
+                linkEl(item.link)
+              )),
+              !tbUnified.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无贴吧活动记录。')
+            ),
+            showBili && h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 } },
+                h('strong', null, `B站统一活动审计（刷站 + 互动发件 · ${biliUnified.length} 条）`),
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('community', 'bili_scroll') }, '查看每日日报 →')
+              ),
+              ...biliUnified.map(item => h('div', { key: item.key, style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 6, padding: '8px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
+                h('div', { style: { flex: 1, minWidth: 180, lineHeight: 1.5 } },
+                  badge(item.tag, '#ec4899'), ' ',
+                  item.status && badge(item.status, item.statusOk ? theme.ok : theme.warn), ' ',
+                  h('span', { style: { color: theme.sub, fontSize: 11, fontVariantNumeric: 'tabular-nums' } }, fmtTime(item.at)), ' ',
+                  item.text
+                ),
+                item.href && h('a', {
+                  href: item.href, target: '_blank', rel: 'noopener noreferrer',
+                  style: { display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 500, color: theme.accent, background: theme.soft, border: '1px solid ' + theme.border, textDecoration: 'none', whiteSpace: 'nowrap' },
+                }, '看视频')
+              )),
+              !biliUnified.length && h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 8 } }, '暂无 B站刷站或互动记录。')
             )
           );
         }
@@ -6011,7 +6845,6 @@ window.__ModuleLoader__.load({
               h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/backup/create', {}, '创建数据库备份') }, '立即备份')
             ),
             checkRow('启用每日自动备份', 'backupAutoEnabled'),
-            h('div', { style: { marginBottom: 10 } }, h('button', { style: btnStyle(false), disabled: saving, onClick: saveSettings }, '💾 保存备份开关')),
             ...(data?.backups || []).map(b => h('div', { key: b.filename, style: { display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid ' + theme.border, fontSize: 12 } },
               h('span', { style: { fontFamily: 'monospace' } }, b.filename),
               h('span', { style: { color: theme.sub } }, Math.max(1, Math.round(b.size / 1024)) + ' KB')
@@ -6099,6 +6932,18 @@ window.__ModuleLoader__.load({
                   onClick: () => postApi('/settings', { learning: { ...(data?.settings?.learning || {}), summary_source: 'custom' } }, '切换自学习引擎为自定义端点'),
                 }, '自定义端点')
               )
+            ),
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingTop: 12, marginTop: 12, borderTop: '1px solid ' + theme.border } },
+              h('div', null,
+                h('strong', null, '多模态视觉模型路由（识图 / 手机虚拟屏）'),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } },
+                  `入站识图：${form.visionModel || '复用手机视觉模型'} · 手机虚拟屏：${form.phoneVisionModel || '未配置'}`
+                )
+              ),
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('devices', 'perception') }, '识图配置 →'),
+                h('button', { style: btnStyle(false), onClick: () => jumpTo('devices', 'phone') }, '手机 VLM →')
+              )
             )
           ),
           h('div', { style: cardStyle },
@@ -6124,7 +6969,7 @@ window.__ModuleLoader__.load({
         );
       };
 
-      const renderBilibili = () => {
+      const renderBilibili = (sub = curSub) => {
         const bs = data?.bilibili_status || {};
         const watched = data?.bilibili_watched || [];
         const outbox = data?.bilibili_outbox || [];
@@ -6147,7 +6992,7 @@ window.__ModuleLoader__.load({
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                mode: biliTestKw.trim() ? 'keyword' : form.biliFeedMode,
+                mode: biliTestKw.trim() ? 'keyword' : '',
                 keyword: biliTestKw.trim(),
                 test_comment: testComment,
                 comment_mode: 'dry',
@@ -6158,15 +7003,51 @@ window.__ModuleLoader__.load({
             setBiliLastResult(JSON.stringify(json.result || json, null, 2));
             setMsg(testComment ? 'B站刷站+评论 Dry-Run 完成！' : 'B站刷站预览完成！');
             await load();
+            loadBiliDigest('');
           } catch (err) {
             setMsg('B站刷站测试失败：' + String(err.message || err));
           } finally { setSaving(false); }
         };
 
-        if (curSub === 'scroll') {
+        if (sub === 'scroll' || sub === 'bili_scroll') {
           return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
             h('div', { style: cardStyle },
-              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '📺 BiliScroll 刷站与评论测试（Dry-Run 预览，不真实发评）'),
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('div', null,
+                  h('strong', null, `每日 B站刷站日报${biliDigest.active_date ? ` · ${biliDigest.active_date}` : ''}`),
+                  biliDigest.dir && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2, fontFamily: 'monospace' } }, biliDigest.dir)
+                ),
+                h('button', { style: btnStyle(false), disabled: biliDigest.loading, onClick: () => loadBiliDigest(biliDigest.active_date || '') }, biliDigest.loading ? '加载中...' : '刷新日报')
+              ),
+              biliDigest.dates.length > 0 && h('div', { className: 'df-subtab-bar', style: { marginBottom: 10 } },
+                biliDigest.dates.slice(0, 14).map(d => h('button', {
+                  key: d,
+                  className: 'df-subtab' + (biliDigest.active_date === d ? ' is-active' : ''),
+                  style: { padding: '4px 10px', fontSize: 11.5, fontVariantNumeric: 'tabular-nums' },
+                  onClick: () => loadBiliDigest(d),
+                }, d))
+              ),
+              biliDigest.entries.length > 0
+                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+                    biliDigest.entries.map((en, idx) => h('div', {
+                      key: idx,
+                      style: { padding: '10px 12px', borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12.5, lineHeight: 1.6 },
+                    },
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' } },
+                        h('a', { href: en.url, target: '_blank', rel: 'noreferrer', style: { fontWeight: 600, color: theme.accent, textDecoration: 'none' } }, `《${en.title}》`),
+                        en.meta && h('span', { style: { fontSize: 11.5, color: theme.sub } }, en.meta)
+                      ),
+                      en.review && h('div', { style: { marginTop: 5, color: theme.text } }, h('strong', { style: { color: theme.sub, fontSize: 11.5 } }, '大肥鱼锐评：'), en.review),
+                      en.why_watch && h('div', { style: { marginTop: 3, color: theme.sub, fontSize: 12 } }, h('strong', { style: { fontSize: 11.5 } }, '值不值得看：'), en.why_watch),
+                      en.comment && h('div', { style: { marginTop: 3, color: theme.sub, fontSize: 12 } }, h('strong', { style: { fontSize: 11.5 } }, '拟发/已发评论：'), en.comment)
+                    ))
+                  )
+                : h('div', { style: { fontSize: 12.5, color: theme.sub } },
+                    biliDigest.loading ? '正在读取每日 B站日报...' : '还没有生成每日 B站日报，开启「生成每日 B站刷站 Markdown 日报」并刷一轮视频即可自动生成。'
+                  )
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, 'BiliScroll 刷站与评论测试（Dry-Run 预览，不真实发评）'),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 } },
                 h('input', {
                   style: { ...inputStyle, maxWidth: 260 },
@@ -6261,21 +7142,24 @@ window.__ModuleLoader__.load({
             )
           ),
           h('div', { style: cardStyle },
-            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '⚙️ B站互动权限与私信身份配置'),
+            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, 'B站渠道总开关与互动权限'),
+            checkRow('启用 B站渠道与自动刷站总开关', 'biliEnabled', '关闭后停止 B站主动刷站、收件箱监听与互动写入'),
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: theme.soft, marginBottom: 10 } },
-              h('span', { style: { fontSize: 12, color: theme.sub } }, '💡 B站自动刷站开关、推荐/关键词来源、每日日报与写入限额已归类至「主动与调度 → B站刷站与日报」。'),
-              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'bilibili') }, '前往配置 →')
+              h('span', { style: { fontSize: 12, color: theme.sub } }, 'B站刷站来源、兴趣关键词、每日日报与写入限额已归类至「主动与调度 → 跨平台巡逛」。'),
+              h('button', { style: btnStyle(false), onClick: () => jumpTo('proactive', 'community') }, '前往配置 →')
             ),
-            h('div', { style: { fontWeight: 600, margin: '6px 0 6px', fontSize: 13 } }, '互动权限开关（默认全部关闭，按需勾选）'),
-            checkRow('允许在视频下主动发评论', 'biliPermComment'),
-            checkRow('允许评论/动态附带抽象梗图或大肥鱼表情包', 'biliPermImageReply'),
-            checkRow('允许轮询 B站回复 / @ 通知收件箱', 'biliPermInbox'),
-            checkRow('允许自动回复收件箱里的评论 / @ 通知', 'biliPermReply'),
-            checkRow('允许给喜欢的视频点赞', 'biliPermLike'),
-            checkRow('允许给优质视频投币（受每日上限保护）', 'biliPermCoin'),
-            checkRow('允许发布 B站动态', 'biliPermDynamic'),
-            checkRow('允许发送 / 回复 B站私信（DM）', 'biliPermDm'),
-            checkRow('允许轮询 B站私信收件箱', 'biliPermDmMonitor'),
+            h('div', { style: { fontWeight: 600, margin: '6px 0 6px', fontSize: 13 } }, '互动权限开关（默认全部关闭，按需开启）'),
+            h('div', { style: gridCols('1fr 1fr') },
+              checkRow('允许在视频下主动发评论', 'biliPermComment'),
+              checkRow('允许评论/动态附带抽象梗图或大肥鱼表情包', 'biliPermImageReply'),
+              checkRow('允许轮询 B站回复 / @ 通知收件箱', 'biliPermInbox'),
+              checkRow('允许自动回复收件箱里的评论 / @ 通知', 'biliPermReply'),
+              checkRow('允许给喜欢的视频点赞', 'biliPermLike'),
+              checkRow('允许给优质视频投币（受每日上限保护）', 'biliPermCoin'),
+              checkRow('允许发布 B站动态', 'biliPermDynamic'),
+              checkRow('允许发送 / 回复 B站私信（DM）', 'biliPermDm'),
+              checkRow('允许轮询 B站私信收件箱', 'biliPermDmMonitor')
+            ),
             field('主人 B站 UID（认出主人并打通 QQ 统一记忆，自动放行私信）', h('input', {
               style: inputStyle, value: form.biliOwnerUid,
               onChange: e => patchForm('biliOwnerUid', e.target.value),
@@ -6294,12 +7178,18 @@ window.__ModuleLoader__.load({
                 placeholder: '例如：12345678, 87654321',
               }))
             ),
-            h('div', { style: { marginTop: 10, display: 'flex', gap: 10, alignItems: 'center' } },
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 B站设置'),
-              h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 已写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
+            h('div', { style: { marginTop: 8, fontSize: 12, color: theme.sub, fontVariantNumeric: 'tabular-nums' } },
+              `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 已写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`
             )
           )
         );
+      };
+
+      const renderCommunity = () => {
+        if (curSub === 'tieba_test') return renderTieba('tieba_test');
+        if (curSub === 'bili_config') return renderBilibili('bili_config');
+        if (curSub === 'bili_scroll') return renderBilibili('bili_scroll');
+        return renderTieba('tieba_config');
       };
 
       // ========== 独立模块：主动与调度（按平台归类整齐） ==========
@@ -6329,7 +7219,6 @@ window.__ModuleLoader__.load({
                 field('连续未回暂停空闲搭话', h('input', { style: inputStyle, type: 'number', min: 1, max: 5, value: form.maxUnansweredPrivate, onChange: e => patchForm('maxUnansweredPrivate', e.target.value) }))
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 QQ 主动配置'),
                 h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/test', {}, '立即评估主动联系') }, '立即评估私聊主动')
               )
             ),
@@ -6350,22 +7239,25 @@ window.__ModuleLoader__.load({
               ),
               field('限定暖群群号', h('input', { style: inputStyle, placeholder: '留空 = 全部白名单群', value: form.groupWarmGroups, onChange: e => patchForm('groupWarmGroups', e.target.value) })),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存群主动配置'),
                 h('input', { style: { ...inputStyle, width: 150, flex: 'none' }, placeholder: '指定群号', value: warmTestGroupId, onChange: e => setWarmTestGroupId(e.target.value) }),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/warm-test', { group_id: warmTestGroupId.trim() }, '立即主动暖群测试') }, '🔥 立即暖群测试'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '🌙 测试群晚安')
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/warm-test', { group_id: warmTestGroupId.trim() }, '立即主动暖群测试') }, '立即暖群测试'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/groups/goodnight-test', {}, '测试白名单群睡前晚安') }, '测试群晚安')
               )
             )
           );
         }
 
-        if (curSub === 'tieba') {
+        if (curSub === 'community') {
           return h('div', null,
             h('div', { style: cardStyle },
-              h('strong', null, '贴吧自主巡逛、学习与每日自动签到'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 8 } },
-                checkRow('启用贴吧渠道（总开关）', 'tiebaEnabled'),
-                checkRow('每日自动签到全部已关注贴吧（0 Token）', 'tiebaPermSign'),
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, '贴吧自主巡逛与学习节奏'),
+                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  badge(form.tiebaEnabled ? '贴吧渠道已开' : '贴吧渠道已关', form.tiebaEnabled ? theme.ok : theme.sub),
+                  h('button', { style: btnStyle(false), onClick: () => jumpTo('community', 'tieba_config') }, '账号与白名单 →')
+                )
+              ),
+              h('div', { style: gridCols('1fr 1fr') },
                 checkRow('空闲自己逛贴吧读帖学习（已读帖自动去重）', 'idleTiebaEnabled'),
                 checkRow('逛吧见闻并入 QQ 空闲搭话备选话题', 'idleShareToOwner')
               ),
@@ -6374,27 +7266,22 @@ window.__ModuleLoader__.load({
                 field('每小时写上限', h('input', { style: inputStyle, type: 'number', value: form.tiebaHourlyLimit, onChange: e => patchForm('tiebaHourlyLimit', e.target.value) })),
                 field('写入最小冷却 · 秒', h('input', { style: inputStyle, type: 'number', value: form.tiebaMinInterval, onChange: e => patchForm('tiebaMinInterval', e.target.value) }))
               ),
-              h('div', { style: { fontSize: 12, color: theme.sub, margin: '8px 0 4px' } },
-                form.unifiedHeartbeatEnabled ? '当前为单轨自主模式，以下旧多轨间隔仅在关闭单轨时生效：' : '多轨模式运行间隔：'
-              ),
-              h('div', { style: gridCols('1fr 1fr') },
-                field('轨道 A · 读帖间隔 · 分钟（多轨兼容）', h('input', { style: inputStyle, type: 'number', min: 10, max: 240, value: form.tiebaBrowseInterval, onChange: e => patchForm('tiebaBrowseInterval', e.target.value) })),
-                field('轨道 B · 互动间隔 · 分钟（多轨兼容）', h('input', { style: inputStyle, type: 'number', min: 5, max: 240, value: form.tiebaInteractInterval, onChange: e => patchForm('tiebaInteractInterval', e.target.value) }))
-              ),
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存贴吧自主配置'),
-                h('button', { style: btnStyle(false), onClick: () => jumpTo('tieba', 'config') }, '管理白名单与账号 →')
+              advancedDrawer('多轨兼容间隔（仅关闭单轨时生效）', [],
+                h('div', { style: gridCols('1fr 1fr') },
+                  field('轨道 A · 读帖间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 10, max: 240, value: form.tiebaBrowseInterval, onChange: e => patchForm('tiebaBrowseInterval', e.target.value) })),
+                  field('轨道 B · 互动间隔 · 分钟', h('input', { style: inputStyle, type: 'number', min: 5, max: 240, value: form.tiebaInteractInterval, onChange: e => patchForm('tiebaInteractInterval', e.target.value) }))
+                )
               )
-            )
-          );
-        }
-
-        if (curSub === 'bilibili') {
-          return h('div', null,
+            ),
             h('div', { style: cardStyle },
-              h('strong', null, 'B站自主刷站、日报与写入限额'),
-              checkRow('启用 B站渠道与自动刷站总开关', 'biliEnabled'),
-              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 6 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, 'B站自主刷站、日报与写入限额'),
+                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  badge(form.biliEnabled ? 'B站渠道已开' : 'B站渠道已关', form.biliEnabled ? theme.ok : theme.sub),
+                  h('button', { style: btnStyle(false), onClick: () => jumpTo('community', 'bili_config') }, '登录与互动权限 →')
+                )
+              ),
+              h('div', { style: { ...gridCols('1fr 1fr'), marginTop: 4 } },
                 field('默认刷站来源', h('select', {
                   style: inputStyle, value: form.biliFeedMode, onChange: e => patchForm('biliFeedMode', e.target.value),
                 },
@@ -6428,10 +7315,8 @@ window.__ModuleLoader__.load({
                 }))
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 } },
-                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存 B站自主配置'),
-                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/scroll', { test_comment: true, comment_mode: 'dry' }, 'B站自主刷站预览') }, '🎬 立即刷 1 个视频（预览）'),
-                h('button', { style: btnStyle(false), onClick: () => jumpTo('bilibili', 'config') }, '管理登录与互动权限 →'),
-                h('span', { style: { fontSize: 12, color: theme.sub } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
+                h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/bilibili/scroll', { test_comment: true, comment_mode: 'dry' }, 'B站自主刷站预览') }, '立即刷 1 个视频（预览）'),
+                h('span', { style: { fontSize: 12, color: theme.sub, fontVariantNumeric: 'tabular-nums' } }, `今日已刷 ${bs.daily_stats?.watched || 0} 条 · 写入 ${bs.daily_stats?.writes || 0}/${bs.daily_limits?.write_daily || 10}`)
               )
             )
           );
@@ -6451,9 +7336,9 @@ window.__ModuleLoader__.load({
             )
           ),
           h('div', { style: cardStyle },
-            h('strong', null, '🧠 单轨自主意识总控（极省 Token）'),
+            h('strong', null, '单轨自主意识总控（极省 Token）'),
             h('div', { style: { fontSize: 12, color: theme.sub, margin: '6px 0 10px', lineHeight: 1.6 } },
-              '开启单轨后，QQ 主动/暖群、贴吧巡逛、B站刷站合并为唯一心跳：每隔设定时间唤醒一次，由大肥鱼结合精力、时间与近期动态自己决定做 1 件事（或摸鱼休息）。贴吧/B站收件箱与每日贴吧签到保持 0 Token 独立轻量监测。'
+              '开启单轨后，QQ 主动/暖群、贴吧巡逛、B站刷站合并为唯一心跳：每隔设定时间唤醒一次，由大肥鱼结合精力、时间与近期动态自由决定做 1 件还是多件事（全干或摸鱼休息都由她定）。若贴吧/B站登录过期碰壁会自动转 QQ 私聊提醒主人扫码。'
             ),
             h('div', { style: gridCols('1fr 1fr') },
               checkRow('启用主动引擎总开关', 'proactiveEnabled'),
@@ -6466,12 +7351,20 @@ window.__ModuleLoader__.load({
                 onChange: e => patchForm('heartbeatIntervalMinutes', e.target.value),
               }))
             ),
-            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 } },
-              h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存总控配置'),
-              h('button', { style: btnStyle(false), disabled: saving, onClick: () => postApi('/proactive/heartbeat', {}, '立即自主唤醒一次') }, '🧠 立即自主唤醒一次'),
+            advancedDrawer('高级自主意识与空闲引擎', [
+              'purposeEngineEnabled', 'idleEnabled', 'idleLearnEnabled',
+            ],
+              h('div', { style: gridCols('1fr 1fr') },
+                checkRow('目的引擎（6 维驱动与话题冷却）', 'purposeEngineEnabled', '管理冷启动缓冲、同类话题 6 小时冷却与未回换题驱动'),
+                checkRow('空闲自主活动总开关', 'idleEnabled', '允许长时间安静后自主找话题、逛贴吧或整理见闻'),
+                checkRow('空闲自动学习提炼', 'idleLearnEnabled', '空闲巡逛贴吧或动态时顺手提炼热梗与表达习惯')
+              )
+            ),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
+              h('button', { style: btnStyle(true), disabled: saving, onClick: () => postApi('/proactive/heartbeat', {}, '立即自主唤醒一次') }, '立即自主唤醒一次'),
               h('button', { style: btnStyle(false), onClick: () => setCurSub('qq') }, 'QQ 主动 →'),
-              h('button', { style: btnStyle(false), onClick: () => setCurSub('tieba') }, '贴吧自主 →'),
-              h('button', { style: btnStyle(false), onClick: () => setCurSub('bilibili') }, 'B站刷站 →')
+              h('button', { style: btnStyle(false), onClick: () => setCurSub('community') }, '跨平台巡逛 →'),
+              h('button', { style: btnStyle(false), onClick: () => jumpTo('devices', 'perception') }, '天气预警与探索 →')
             )
           ),
           h('div', { style: cardStyle },
@@ -6492,15 +7385,231 @@ window.__ModuleLoader__.load({
       const renderBody = () => {
         if (mod === 'home') return renderHome();
         if (mod === 'persona') return renderPersona();
+        if (mod === 'memory') return renderMemory();
         if (mod === 'proactive') return renderProactive();
         if (mod === 'qq') return renderQq();
-        if (mod === 'tieba') return renderTieba();
-        if (mod === 'bilibili') return renderBilibili();
+        if (mod === 'community') return renderCommunity();
         if (mod === 'stickers') return renderStickers();
+        if (mod === 'devices') return renderDevices();
         return renderSystem();
       };
 
+      const dirtyCount = React.useMemo(() => {
+        if (!savedForm) return 0;
+        let diff = 0;
+        for (const k of Object.keys(savedForm)) {
+          const a = form[k];
+          const b = savedForm[k];
+          if (Array.isArray(a) || Array.isArray(b)) {
+            if (JSON.stringify(a || []) !== JSON.stringify(b || [])) diff++;
+          } else if (typeof b === 'boolean') {
+            if (Boolean(a) !== b) diff++;
+          } else if (String(a ?? '') !== String(b ?? '')) {
+            diff++;
+          }
+        }
+        return diff;
+      }, [form, savedForm]);
+
+      const saveSettingsRef = React.useRef(saveSettings);
+      saveSettingsRef.current = saveSettings;
+      React.useEffect(() => {
+        const onSaveKey = (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            if (dirtyCount > 0 && !saving) {
+              e.preventDefault();
+              saveSettingsRef.current();
+            }
+          }
+        };
+        window.addEventListener('keydown', onSaveKey);
+        return () => window.removeEventListener('keydown', onSaveKey);
+      }, [dirtyCount, saving]);
+
       const curModule = MODULES.find(m => m.id === mod) || MODULES[0];
+      const cardInfo = data?.character_cards || null;
+      const cardList = Array.isArray(cardInfo?.profiles) ? cardInfo.profiles : [];
+      const cardTemplates = Array.isArray(cardInfo?.templates) ? cardInfo.templates : [];
+      const sceneRouting = cardInfo?.scene_routing || {
+        enabled: false,
+        qq_private: 'default',
+        qq_group: 'default',
+        wechat: 'default',
+        tieba: 'default',
+        bilibili: 'default',
+      };
+      const SCENE_LABELS = {
+        qq_private: 'QQ 私聊',
+        qq_group: 'QQ 群聊',
+        wechat: '微信',
+        tieba: '贴吧',
+        bilibili: 'B站',
+      };
+      const activeCard = cardInfo?.active_profile || cardList.find(c => c.active) || {
+        id: 'default',
+        name: data?.settings?.role_name || '大肥鱼',
+        avatar_emoji: '🐳',
+        tagline: '原版陪伴角色卡',
+        is_default: true,
+      };
+
+      const updateSceneRouting = async (patch) => {
+        if (cardSwitching) return;
+        setCardSwitching(true);
+        try {
+          const res = await fetch(API + '/character-cards/routing', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch),
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || '更新场景分流失败');
+          await load();
+          setMsg(json.scene_routing?.enabled ? '已启用场景分流：各渠道将由指定角色卡独立处理' : '已关闭场景分流：全部渠道统一使用当前激活角色卡');
+        } catch (err) {
+          setMsg('更新场景分流失败：' + String(err?.message || err));
+        } finally {
+          setCardSwitching(false);
+        }
+      };
+
+      const resetCardLocalCaches = () => {
+        setMemPageState({ items: null, total: 0, page: 1, totalPages: 1, counts: null, loading: false });
+        setStickerGallery({ items: null, total: 0, page: 1, mode: 'browse', loading: false });
+        setMemeGallery({ items: null, stats: null, loading: false });
+        setBiliDigest({ dates: [], active_date: '', dir: '', entries: [], content: '', loading: false });
+        setTtsPreviewUrl('');
+        setTtsTestInfo('');
+        setCardRevision(v => v + 1);
+      };
+
+      const switchCharacterCard = async (targetId) => {
+        if (!targetId || targetId === activeCard.id || cardSwitching) {
+          setCardMenuOpen(false);
+          return;
+        }
+        if (dirtyCount > 0 && !window.confirm(`当前角色卡有 ${dirtyCount} 项未保存修改，切换角色卡将放弃这些修改，确定切换吗？`)) {
+          return;
+        }
+        setCardSwitching(true);
+        setCardMenuOpen(false);
+        setMsg('正在切换角色卡与独立记忆库...');
+        try {
+          const res = await fetch(API + '/character-cards/switch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: targetId }),
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || '切换失败');
+          resetCardLocalCaches();
+          await load();
+          setMsg(`已全局切换至角色卡「${json.active_profile?.name || targetId}」（设置、记忆、会话已隔离加载）`);
+        } catch (err) {
+          setMsg('切换角色卡失败：' + String(err?.message || err));
+        } finally {
+          setCardSwitching(false);
+        }
+      };
+
+      const openCreateCardModal = (tplId = 'evil_otto') => {
+        const tpl = cardTemplates.find(t => t.id === tplId) || cardTemplates[0] || {};
+        setCardEditId('');
+        setCardDraft({
+          name: tplId === 'evil_otto' ? '邪恶电棍鱼' : tplId === 'evil_sun' ? '邪恶嘴硬鱼' : '',
+          avatar_emoji: tpl.avatar_emoji || '🎭',
+          tagline: tpl.tagline || '',
+          mode: 'fresh',
+          template_id: tplId,
+          inherit_connections: true,
+          copy_media_assets: true,
+          switch_now: true,
+          breeze_voice_id: '',
+          breeze_default_instructions: tpl.breeze_default_instructions || '',
+          persona: '',
+        });
+        setCardMenuOpen(false);
+        setCardModalMode('create');
+      };
+
+      const openEditCardModal = (card) => {
+        setCardEditId(card.id);
+        setCardDraft(prev => ({
+          ...prev,
+          name: card.name || '',
+          avatar_emoji: card.avatar_emoji || '🎭',
+          tagline: card.tagline || '',
+        }));
+        setCardMenuOpen(false);
+        setCardModalMode('edit');
+      };
+
+      const submitCardModal = async () => {
+        const nm = String(cardDraft.name || '').trim();
+        if (!nm) { setMsg('请先填写角色卡名称'); return; }
+        setCardSwitching(true);
+        try {
+          if (cardModalMode === 'create') {
+            const res = await fetch(API + '/character-cards/create', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(cardDraft),
+            });
+            const json = await res.json();
+            if (!json.ok) throw new Error(json.error || '创建失败');
+            setCardModalMode('');
+            if (json.switched) resetCardLocalCaches();
+            await load();
+            setMsg(`角色卡「${json.created?.name || nm}」已创建${json.switched ? '并全局切换生效' : ''}`);
+          } else if (cardModalMode === 'edit' && cardEditId) {
+            const res = await fetch(API + '/character-cards/update', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: cardEditId,
+                name: nm,
+                avatar_emoji: cardDraft.avatar_emoji,
+                tagline: cardDraft.tagline,
+                sync_role_name: true,
+              }),
+            });
+            const json = await res.json();
+            if (!json.ok) throw new Error(json.error || '更新失败');
+            setCardModalMode('');
+            await load();
+            setMsg(`角色卡「${nm}」信息已更新`);
+          }
+        } catch (err) {
+          setMsg('角色卡操作失败：' + String(err?.message || err));
+        } finally {
+          setCardSwitching(false);
+        }
+      };
+
+      const deleteCharacterCard = async (card) => {
+        if (!card || card.is_default || cardSwitching) return;
+        if (!window.confirm(`确定删除角色卡「${card.name}」吗？\n它的独立数据目录会安全归档到 profiles/.trash，不会影响默认大肥鱼角色卡。`)) {
+          return;
+        }
+        setCardSwitching(true);
+        setCardMenuOpen(false);
+        try {
+          const res = await fetch(API + '/character-cards/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: card.id }),
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || '删除失败');
+          if (json.switched_to_default) resetCardLocalCaches();
+          await load();
+          setMsg(`已删除角色卡「${card.name}」${json.switched_to_default ? '，并自动切回默认角色卡' : ''}`);
+        } catch (err) {
+          setMsg('删除角色卡失败：' + String(err?.message || err));
+        } finally {
+          setCardSwitching(false);
+        }
+      };
       const filteredSearch = SEARCH_ENTRIES.filter(it => {
         const q = searchQuery.trim().toLowerCase();
         return !q || it.keywords.toLowerCase().includes(q);
@@ -6560,9 +7669,147 @@ window.__ModuleLoader__.load({
           },
         },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
-            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, color: theme.text } },
-              h(DafeiyuSidebarIcon, { size: 17 }),
-              h('strong', { style: { fontSize: isMobile ? 14.5 : 15, letterSpacing: '-0.015em' } }, '大肥鱼的陪伴小屋')
+            // 界面最顶层：全局角色卡切换器（绑定全部设置、音色、记忆与会话）
+            h('div', { className: 'df-card-wrap', ref: cardWrapRef },
+              h('button', {
+                type: 'button',
+                className: 'df-card-trigger',
+                disabled: cardSwitching,
+                'aria-haspopup': 'menu',
+                'aria-expanded': cardMenuOpen,
+                title: '全局切换或新建角色卡（所有设置与记忆均按角色卡独立隔离）',
+                onClick: () => setCardMenuOpen(v => !v),
+              },
+                h('span', { className: 'df-card-avatar', 'aria-hidden': 'true' }, activeCard.avatar_emoji || '🐳'),
+                h('span', { style: { maxWidth: isMobile ? 120 : 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                  cardSwitching ? '切换中...' : (activeCard.name || data?.settings?.role_name || '大肥鱼')
+                ),
+                sceneRouting.enabled
+                  ? h('span', { className: 'df-card-count', title: '已开启场景分流（各渠道按指定角色卡并行运行）' }, '分流')
+                  : (cardList.length > 1 && h('span', { className: 'df-card-count' }, `${cardList.length}卡`)),
+                h('span', { className: 'df-card-chevron', 'aria-hidden': 'true' }, '▾')
+              ),
+              cardMenuOpen && h('div', { className: 'df-card-popover', role: 'menu', 'aria-label': '全局角色卡列表' },
+                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 4px 8px', borderBottom: '1px solid ' + theme.border, marginBottom: 8 } },
+                  h('div', null,
+                    h('div', { style: { fontSize: 12.5, fontWeight: 600, color: theme.text } }, '全局角色卡'),
+                    h('div', { style: { fontSize: 11, color: theme.sub, marginTop: 1 } },
+                      sceneRouting.enabled ? '点击角色卡切换面板查看与编辑（各渠道按下方分流运行）' : '设置 · 音色 · 记忆 · 会话全部按卡隔离'
+                    )
+                  ),
+                  h('button', {
+                    type: 'button',
+                    style: { ...btnStyle(true), minHeight: 28, padding: '4px 10px', fontSize: 11.5, borderRadius: 9 },
+                    onClick: () => openCreateCardModal('evil_otto'),
+                  }, '+ 新建角色卡')
+                ),
+                h('div', { style: { maxHeight: 240, overflowY: 'auto' } },
+                  (cardList.length ? cardList : [activeCard]).map(card => {
+                    const isCur = card.id === activeCard.id;
+                    const st = card.stats || {};
+                    const metaParts = [];
+                    if (typeof st.memory_count === 'number') metaParts.push(`记忆 ${st.memory_count}`);
+                    if (typeof st.diary_count === 'number') metaParts.push(`日记 ${st.diary_count}`);
+                    metaParts.push(st.voice_id ? '🎙️ 专属音色' : (card.is_default ? '🎙️ 默认声线' : '🎙️ 未填音色'));
+                    const ownedNames = Array.isArray(card.owned_scenes) && card.owned_scenes.length
+                      ? card.owned_scenes.map(s => SCENE_LABELS[s] || s).join(' · ')
+                      : '';
+                    return h('div', { key: card.id, className: 'df-card-item' + (isCur ? ' is-active' : ''), role: 'menuitem' },
+                      h('button', {
+                        type: 'button',
+                        className: 'df-card-item-main',
+                        disabled: cardSwitching,
+                        onClick: () => switchCharacterCard(card.id),
+                      },
+                        h('span', { className: 'df-card-item-avatar', 'aria-hidden': 'true' }, card.avatar_emoji || '🎭'),
+                        h('span', { style: { flex: 1, minWidth: 0 } },
+                          h('span', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                            h('strong', { style: { fontSize: 13, color: theme.text } }, card.name),
+                            isCur && h('span', { style: { fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 999, background: theme.accent, color: '#fff' } }, sceneRouting.enabled ? '查看中' : '当前')
+                          ),
+                          card.tagline && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, card.tagline),
+                          h('div', { style: { fontSize: 10.5, color: theme.sub, marginTop: 4, fontVariantNumeric: 'tabular-nums', opacity: 0.9 } }, metaParts.join(' · ')),
+                          sceneRouting.enabled && h('div', { style: { fontSize: 10.5, color: ownedNames ? theme.accent : theme.sub, marginTop: 3, fontWeight: ownedNames ? 600 : 400 } },
+                            ownedNames ? `负责：${ownedNames}` : '当前未分配渠道'
+                          )
+                        )
+                      ),
+                      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 } },
+                        h('button', {
+                          type: 'button',
+                          className: 'df-card-mini-btn',
+                          title: '编辑角色卡名称与简介',
+                          onClick: (e) => { e.stopPropagation(); openEditCardModal(card); },
+                        }, '编辑'),
+                        !card.is_default && h('button', {
+                          type: 'button',
+                          className: 'df-card-mini-btn is-danger',
+                          title: '删除该角色卡',
+                          onClick: (e) => { e.stopPropagation(); deleteCharacterCard(card); },
+                        }, '删除')
+                      )
+                    );
+                  })
+                ),
+                cardList.length >= 2 && h('div', {
+                  style: {
+                    marginTop: 8, paddingTop: 10, borderTop: '1px solid ' + theme.border,
+                  },
+                },
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: sceneRouting.enabled ? 8 : 0 } },
+                    h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: theme.text, cursor: 'pointer' } },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: !!sceneRouting.enabled,
+                        disabled: cardSwitching,
+                        onChange: e => updateSceneRouting({ enabled: e.target.checked }),
+                      }),
+                      '按场景分流（多卡并行）'
+                    ),
+                    (() => {
+                      const altCard = cardList.find(c => !c.is_default);
+                      if (!altCard) return null;
+                      return h('button', {
+                        type: 'button',
+                        className: 'df-card-mini-btn',
+                        disabled: cardSwitching,
+                        title: `QQ私聊用原版，其余渠道全部用「${altCard.name}」`,
+                        onClick: () => updateSceneRouting({
+                          enabled: true,
+                          qq_private: 'default',
+                          qq_group: altCard.id,
+                          wechat: altCard.id,
+                          tieba: altCard.id,
+                          bilibili: altCard.id,
+                        }),
+                      }, '私聊原版 · 其余邪恶');
+                    })()
+                  ),
+                  sceneRouting.enabled && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 9px', borderRadius: 11, background: theme.bg, border: '1px solid ' + theme.border } },
+                    Object.entries(SCENE_LABELS).map(([sceneKey, sceneLabel]) => h('div', {
+                      key: sceneKey,
+                      style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+                    },
+                      h('span', { style: { fontSize: 11.5, color: theme.sub, fontWeight: 500 } }, sceneLabel),
+                      h('select', {
+                        disabled: cardSwitching,
+                        value: sceneRouting[sceneKey] || 'default',
+                        onChange: e => updateSceneRouting({ [sceneKey]: e.target.value }),
+                        style: {
+                          ...inputStyle,
+                          width: 170,
+                          minHeight: 28,
+                          padding: '3px 8px',
+                          fontSize: 12,
+                          borderRadius: 8,
+                        },
+                      },
+                        cardList.map(c => h('option', { key: c.id, value: c.id }, `${c.avatar_emoji || '🎭'} ${c.name}`))
+                      )
+                    ))
+                  )
+                )
+              )
             ),
             h('span', { style: { width: 1, height: 14, background: theme.border } }),
             badge(stageInfo.label, life.sleep_stage === 'awake' ? theme.ok : theme.warn),
@@ -6573,17 +7820,24 @@ window.__ModuleLoader__.load({
             h('button', {
               style: { ...btnStyle(false), padding: '5px 11px', minHeight: 32, fontSize: 12, color: theme.sub, display: 'inline-flex', alignItems: 'center', gap: 6 },
               onClick: () => { setSearchOpen(true); setSearchQuery(''); },
+              'aria-label': '直达功能搜索 (⌘K)',
+              title: '直达功能搜索 (⌘K)',
             }, uiIcon('search', 13), !isMobile && h('span', null, '直达 ⌘K')),
             h('button', {
               style: { ...btnStyle(false), padding: '5px 9px', minHeight: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
-              disabled: saving, onClick: load, title: '刷新数据',
+              disabled: saving, onClick: load, title: '刷新数据', 'aria-label': '刷新数据',
             }, uiIcon('refresh', 14)),
             isMobile
-              ? h('button', { style: { ...btnStyle(false), padding: '5px 9px', minHeight: 32, display: 'inline-flex', alignItems: 'center' }, onClick: () => setThemeMenuOpen(v => !v) }, uiIcon('palette', 14))
-              : h('div', { className: 'df-theme-seg' },
+              ? h('button', {
+                  style: { ...btnStyle(false), padding: '5px 9px', minHeight: 32, display: 'inline-flex', alignItems: 'center' },
+                  onClick: () => setThemeMenuOpen(v => !v),
+                  title: '切换主题', 'aria-label': '切换主题', 'aria-expanded': themeMenuOpen,
+                }, uiIcon('palette', 14))
+              : h('div', { className: 'df-theme-seg', role: 'group', 'aria-label': '界面主题' },
                   Object.keys(THEMES).map(k => h('button', {
                     key: k, onClick: () => setTheme(k),
                     className: 'df-theme-btn' + (themeKey === k ? ' is-active' : ''),
+                    'aria-pressed': themeKey === k,
                   }, THEMES[k].name))
                 )
           )
@@ -6625,13 +7879,14 @@ window.__ModuleLoader__.load({
           }, uiIcon(m.id, 13), h('span', null, m.label)))
         ),
 
-        msg && h('div', { className: 'df-toast' },
+        msg && h('div', { className: 'df-toast', role: 'status', 'aria-live': 'polite' },
           h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8 } },
             h('span', { style: { width: 6, height: 6, borderRadius: 999, background: theme.accent, flexShrink: 0 } }),
             msg
           ),
           h('button', {
             onClick: () => setMsg(''),
+            'aria-label': '关闭提示',
             style: { background: 'transparent', border: 'none', color: theme.sub, cursor: 'pointer', fontSize: 14, padding: '2px 6px' },
           }, '×')
         ),
@@ -6644,7 +7899,10 @@ window.__ModuleLoader__.load({
           },
             h('div', { className: 'df-companion-card' },
               h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-                h('strong', { style: { fontSize: 13.5 } }, data?.settings?.role_name || '大肥鱼'),
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+                  h('span', { style: { fontSize: 15, lineHeight: 1 }, 'aria-hidden': 'true' }, activeCard.avatar_emoji || '🐳'),
+                  h('strong', { style: { fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, data?.settings?.role_name || activeCard.name || '大肥鱼')
+                ),
                 badge(stageInfo.label, life.sleep_stage === 'awake' ? theme.ok : theme.warn)
               ),
               h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 6, lineHeight: 1.45 } },
@@ -6659,10 +7917,10 @@ window.__ModuleLoader__.load({
               h('div', { className: 'df-nav-group-label' }, g.label),
               MODULES.filter(m => m.group === g.id).map(m => {
                 const active = mod === m.id;
-                const badgeCount = m.id === 'system'
+                const badgeCount = m.id === 'persona'
                   ? (data?.people_align?.pending?.length || 0)
-                  : m.id === 'persona'
-                    ? (data?.learning_v2_stats?.pendingReviews || 0)
+                  : m.id === 'memory'
+                    ? ((data?.learning_v2_stats?.pendingReviews || 0) + (data?.tier_telemetry?.clinic?.totalIssues || 0))
                     : 0;
                 return h('button', {
                   key: m.id, onClick: () => setMod(m.id),
@@ -6672,7 +7930,7 @@ window.__ModuleLoader__.load({
             ))
           ),
 
-          h('main', { style: { flex: 1, minWidth: 0, padding: isMobile ? '12px 12px 32px' : '20px 28px 40px', overflowY: 'auto', boxSizing: 'border-box' } },
+          h('main', { style: { flex: 1, minWidth: 0, padding: isMobile ? (dirtyCount > 0 ? '12px 12px 84px' : '12px 12px 32px') : (dirtyCount > 0 ? '20px 28px 88px' : '20px 28px 40px'), overflowY: 'auto', boxSizing: 'border-box', position: 'relative' } },
             !isMobile && h('div', { className: 'df-page-header' },
               h('div', null,
                 h('div', { style: { fontSize: 11, fontWeight: 600, color: theme.sub, letterSpacing: '0.06em', textTransform: 'uppercase' } },
@@ -6696,7 +7954,186 @@ window.__ModuleLoader__.load({
                 })
               )
             ),
-            renderBody()
+            h('div', { key: `${activeCard.id}:${cardRevision}` }, renderBody()),
+            dirtyCount > 0 && h('div', { className: 'df-dirty-wrap' },
+              h('div', { className: 'df-dirty-bar', role: 'region', 'aria-label': '未保存的配置更改' },
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 500 } },
+                  h('span', { className: 'df-dirty-dot', 'aria-hidden': 'true' }),
+                  `已修改 ${dirtyCount} 项配置`,
+                  !isMobile && h('span', { style: { fontSize: 11.5, color: theme.sub, fontWeight: 400 } }, '⌘S 保存')
+                ),
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                  h('button', {
+                    style: { ...btnStyle(false), minHeight: 30, padding: '4px 12px', borderRadius: 999, fontSize: 12 },
+                    disabled: saving,
+                    onClick: () => { if (savedForm) setForm(savedForm); setMsg('已放弃未保存的修改'); },
+                  }, '放弃'),
+                  h('button', {
+                    style: { ...btnStyle(true), minHeight: 30, padding: '4px 14px', borderRadius: 999, fontSize: 12 },
+                    disabled: saving,
+                    onClick: saveSettings,
+                  }, saving ? '保存中...' : '保存全部设置')
+                )
+              )
+            )
+          )
+        ),
+
+        // 新建 / 编辑全局角色卡弹窗
+        cardModalMode && h('div', {
+          className: 'df-modal-backdrop',
+          onClick: () => { if (!cardSwitching) setCardModalMode(''); },
+          style: { padding: isMobile ? '24px 12px' : '56px 20px', overflowY: 'auto' },
+        },
+          h('div', {
+            className: 'df-modal-panel',
+            style: { maxWidth: 540 },
+            onClick: e => e.stopPropagation(),
+          },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 } },
+              h('div', null,
+                h('strong', { style: { fontSize: 15, color: theme.text } }, cardModalMode === 'create' ? '新建独立角色卡' : '编辑角色卡'),
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 2 } },
+                  cardModalMode === 'create'
+                    ? '独立 SQLite 设置、独立五阶段记忆库、独立聊天会话，零污染原版大肥鱼'
+                    : '修改角色卡显示名称、图标与简介（会同步更新当前卡片的角色名）'
+                )
+              ),
+              h('button', {
+                type: 'button',
+                style: { background: 'transparent', border: 'none', color: theme.sub, cursor: 'pointer', fontSize: 18, padding: '2px 8px' },
+                'aria-label': '关闭弹窗',
+                onClick: () => { if (!cardSwitching) setCardModalMode(''); },
+              }, '×')
+            ),
+            h('div', { style: { display: 'grid', gridTemplateColumns: '76px 1fr', gap: 10, marginBottom: 10 } },
+              h('div', null,
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '头像图标'),
+                h('input', {
+                  style: { ...inputStyle, textAlign: 'center', fontSize: 18, padding: '6px' },
+                  value: cardDraft.avatar_emoji,
+                  maxLength: 6,
+                  onChange: e => setCardDraft(prev => ({ ...prev, avatar_emoji: e.target.value })),
+                })
+              ),
+              h('div', null,
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '角色卡名称'),
+                h('input', {
+                  autoFocus: true,
+                  style: inputStyle,
+                  placeholder: '例如：邪恶电棍鱼 / 孙笑川鱼',
+                  value: cardDraft.name,
+                  onChange: e => setCardDraft(prev => ({ ...prev, name: e.target.value })),
+                })
+              )
+            ),
+            h('div', { style: { marginBottom: 12 } },
+              h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '一句话简介（选填）'),
+              h('input', {
+                style: inputStyle,
+                placeholder: '例如：嘴硬反问、阴阳怪气的混沌乐子鱼',
+                value: cardDraft.tagline,
+                onChange: e => setCardDraft(prev => ({ ...prev, tagline: e.target.value })),
+              })
+            ),
+            cardModalMode === 'create' && h('div', null,
+              h('div', { style: { marginBottom: 12 } },
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 6 } }, '创建方式'),
+                h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
+                  [
+                    { id: 'fresh', title: '空白独立角色（推荐）', desc: '清空记忆与人设，仅继承基础通道连接' },
+                    { id: 'clone', title: '完整克隆当前卡', desc: '复制当前角色全部设置与人设作为起点' },
+                  ].map(opt => h('button', {
+                    key: opt.id,
+                    type: 'button',
+                    onClick: () => setCardDraft(prev => ({ ...prev, mode: opt.id })),
+                    style: {
+                      textAlign: 'left', padding: '9px 11px', borderRadius: 11, cursor: 'pointer',
+                      border: '1px solid ' + (cardDraft.mode === opt.id ? theme.accent : theme.border),
+                      background: cardDraft.mode === opt.id ? theme.soft : theme.inputBg,
+                      color: theme.text,
+                    },
+                  },
+                    h('div', { style: { fontSize: 12.5, fontWeight: 600 } }, opt.title),
+                    h('div', { style: { fontSize: 11, color: theme.sub, marginTop: 2 } }, opt.desc)
+                  ))
+                )
+              ),
+              cardDraft.mode === 'fresh' && cardTemplates.length > 0 && h('div', { style: { marginBottom: 12 } },
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 6 } }, '快捷人设模板'),
+                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+                  cardTemplates.map(tpl => h('button', {
+                    key: tpl.id,
+                    type: 'button',
+                    onClick: () => setCardDraft(prev => ({
+                      ...prev,
+                      template_id: tpl.id,
+                      avatar_emoji: tpl.avatar_emoji || prev.avatar_emoji,
+                      tagline: tpl.tagline || prev.tagline,
+                      breeze_default_instructions: tpl.breeze_default_instructions || '',
+                      name: !prev.name || prev.name === '邪恶电棍鱼' || prev.name === '邪恶嘴硬鱼'
+                        ? (tpl.id === 'evil_otto' ? '邪恶电棍鱼' : tpl.id === 'evil_sun' ? '邪恶嘴硬鱼' : prev.name)
+                        : prev.name,
+                    })),
+                    style: {
+                      padding: '5px 10px', borderRadius: 999, fontSize: 12, cursor: 'pointer',
+                      border: '1px solid ' + (cardDraft.template_id === tpl.id ? theme.accent : theme.border),
+                      background: cardDraft.template_id === tpl.id ? theme.soft : theme.inputBg,
+                      color: cardDraft.template_id === tpl.id ? theme.accent : theme.text,
+                      fontWeight: cardDraft.template_id === tpl.id ? 600 : 500,
+                    },
+                  }, tpl.label))
+                )
+              ),
+              h('div', { style: { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginBottom: 10 } },
+                h('div', null,
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '专属 Breeze Voice ID（选填，后续也可改）'),
+                  h('input', {
+                    style: inputStyle,
+                    placeholder: '克隆音色后粘贴 voc_xxx',
+                    value: cardDraft.breeze_voice_id,
+                    onChange: e => setCardDraft(prev => ({ ...prev, breeze_voice_id: e.target.value })),
+                  })
+                ),
+                h('div', null,
+                  h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 4 } }, '默认语音风格指令（选填）'),
+                  h('input', {
+                    style: inputStyle,
+                    placeholder: '如：急促讽刺男声、阴阳怪气嘴硬',
+                    value: cardDraft.breeze_default_instructions,
+                    onChange: e => setCardDraft(prev => ({ ...prev, breeze_default_instructions: e.target.value })),
+                  })
+                )
+              ),
+              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14, padding: '8px 10px', borderRadius: 11, background: theme.bg, border: '1px solid ' + theme.border } },
+                h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' } },
+                  h('input', { type: 'checkbox', checked: !!cardDraft.inherit_connections, onChange: e => setCardDraft(prev => ({ ...prev, inherit_connections: e.target.checked })) }),
+                  '继承 QQ / 贴吧 / B站 / Breeze API 连接配置与凭据'
+                ),
+                h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' } },
+                  h('input', { type: 'checkbox', checked: !!cardDraft.copy_media_assets, onChange: e => setCardDraft(prev => ({ ...prev, copy_media_assets: e.target.checked })) }),
+                  '共享初始化表情包、梗图库与梗 Wiki 词典（独立副本，删除互不影响）'
+                ),
+                h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' } },
+                  h('input', { type: 'checkbox', checked: !!cardDraft.switch_now, onChange: e => setCardDraft(prev => ({ ...prev, switch_now: e.target.checked })) }),
+                  '创建后立即全局切换至这张新角色卡'
+                )
+              )
+            ),
+            h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8 } },
+              h('button', {
+                type: 'button',
+                style: btnStyle(false),
+                disabled: cardSwitching,
+                onClick: () => setCardModalMode(''),
+              }, '取消'),
+              h('button', {
+                type: 'button',
+                style: btnStyle(true),
+                disabled: cardSwitching,
+                onClick: submitCardModal,
+              }, cardSwitching ? '处理中...' : (cardModalMode === 'create' ? '创建角色卡' : '保存修改'))
+            )
           )
         ),
 

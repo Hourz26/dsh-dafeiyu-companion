@@ -488,7 +488,7 @@ test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格�
   })
   const h2 = bridge._buildAutoMediaHint('private:3351763568')
   assert.doesNotMatch(h2, /蓝毛小女仆/)
-  assert.match(h2, /语音消息「记住了」/)
+  assert.match(h2, /语音「记住了」/)
   assert.match(h2, /sticker_issue_13_001/)
   assert.match(h2, /路径:\/tmp\/0170_sticker_issue_13_001\.png/)
 

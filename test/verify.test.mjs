@@ -47,7 +47,7 @@ test('SQLite store & life engine basics', async () => {
     assert.equal(upcoming[0].days_until, 0)
 
     const ctxText = life.buildDynamicContext('10001')
-    assert.match(ctxText, /大肥鱼此刻/)
+    assert.match(ctxText, /此刻：/)
     assert.match(ctxText, /测试纪念日/)
 
     store.close()
@@ -201,7 +201,7 @@ test('DSH bridge scope isolation & admin API snapshot', async () => {
 
     assert.ok(sections[0].text({ agent: ourAgent }).includes('大肥鱼'))
     assert.equal(sections[0].text({ agent: otherAgent }), '', '绝不污染其他工作区系统提示词')
-    assert.ok(contexts[0].text({ agent: ourAgent }).includes('大肥鱼此刻'))
+    assert.ok(contexts[0].text({ agent: ourAgent }).includes('此刻：'))
     assert.equal(contexts[0].text({ agent: otherAgent }), '', '绝不污染其他工作区动态上下文')
 
     assert.ok(tools.length >= 7)
@@ -1904,7 +1904,7 @@ test('Pre-tool visible text preservation (before dafeiyu_voice/sticker) & traili
     store.appendTimeline({ target_qq: '100000001', role: 'assistant', content: '哼，听听就行😋' })
     store.appendTimeline({ target_qq: '100000001', role: 'assistant', content: '别这么盯着我嘛😳' })
     const hintOn = bridge._buildEmojiRhythmHint('100000001')
-    assert.ok(hintOn.includes('表情节奏'), '连续句末 emoji 时应触发临场节奏纠偏')
+    assert.ok(hintOn.includes('别拿 emoji 当句号'), '连续句末 emoji 时应触发临场节奏纠偏')
 
     // 改为纯文字或句首 emoji 后，提醒自动消失
     store.appendTimeline({ target_qq: '100000001', role: 'assistant', content: '说好了啊' })
@@ -2511,7 +2511,28 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
   const plainOk = analyzeReplyQuality('行吧', { scene: 'private' })
   assert.ok(plainOk.score < 100, `普通短句不应虚高满分 100，实际=${plainOk.score}`)
 
-  // 2c. smartSegmentText 无条件尊重显式 ‹split› / 反向 ›split‹ 与短气泡换行（不吞单标点/单串 emoji）
+  // 2b+. 私聊/群聊 s17 复述题干起手 + s18 描图点评两段式拦截
+  const dS17 = detectYubagu('课桌架子当拐杖 ‹split› 这哥们是瘸了还是中邪了呀', {
+    scene: 'private',
+    userPrompt: '他后面直接把课桌架子当拐杖用了 / 好诡异',
+  })
+  assert.equal(dS17.shouldRetry, true, 's17 复述题干两段式应触发重说')
+  assert.ok(dS17.shapeHits.some(h => h.id === 's17'), '应命中 s17 复述题干起手')
+
+  const dS18a = detectYubagu('这兵马俑哥们还抱个篮球呢 ‹split› 蹲得还挺标准，要上篮啊', { scene: 'private' })
+  assert.equal(dS18a.shouldRetry, true, 's18 描图点评两段式(兵马俑)应触发重说')
+  assert.ok(dS18a.shapeHits.some(h => h.id === 's18'), '应命中 s18 描图点评两段式')
+
+  const dS18b = detectYubagu('这哥们上着课突然就原地起飞了 ‹split› 踹桌子那下火气不小啊', { scene: 'private' })
+  assert.equal(dS18b.shouldRetry, true, 's18 描图点评两段式(踹桌子)应触发重说')
+
+  const dS18c = detectYubagu('哦——橘雪莉啊 ‹split› 蓝毛小侦探那个，我说怎么这么眼熟', { scene: 'private' })
+  assert.equal(dS18c.shouldRetry, true, 's18 确认+点评两段式应触发重说')
+
+  assert.equal(detectYubagu('哈哈哈哈真的假的', { scene: 'private' }).shouldRetry, false, '正常单句不应误伤')
+  assert.equal(detectYubagu('我也想吃火锅 ‹split› 今晚去不', { scene: 'private', userPrompt: '好饿啊想吃火锅' }).shouldRetry, false, '正常两段接话不应误伤')
+
+    // 2c. smartSegmentText 无条件尊重显式 ‹split› / 反向 ›split‹ 与短气泡换行（不吞单标点/单串 emoji）
   assert.deepEqual(smartSegmentText('干嘛呀‹split›😡😡😡', { minChars: 5 }), ['干嘛呀', '😡😡😡'])
   assert.deepEqual(smartSegmentText('刚逛完steam吧捏\n›split‹\n你找我干嘛呀', { minChars: 5 }), ['刚逛完steam吧捏', '你找我干嘛呀'])
   assert.deepEqual(smartSegmentText('干嘛呀\n？', { minChars: 5 }), ['干嘛呀', '？'])
@@ -2668,7 +2689,7 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'sticker', name: '害羞爱心鱼', pack: '默认图包', emotion: '害羞', at: t0 + 500 })
     const fakeAgent = { session: { id: 'dafeiyu-qq-private-3351763568' } }
     const ctxWithMedia = capturedCtxFn({ agent: fakeAgent })
-    assert.ok(ctxWithMedia.includes('语音消息「晚安好梦呀」'), '下一轮上下文应告知大肥鱼上一轮发了兜底语音')
+    assert.ok(ctxWithMedia.includes('语音「晚安好梦呀」'), '下一轮上下文应告知大肥鱼上一轮发了兜底语音')
     assert.ok(ctxWithMedia.includes('表情包「害羞爱心鱼」'), '下一轮上下文应告知大肥鱼上一轮发了哪张兜底表情包')
     bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'clear_before', beforeTs: t0 + 1000 })
     const ctxAfterClear = capturedCtxFn({ agent: fakeAgent })
@@ -3019,4 +3040,66 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     try { store?.close() } catch {}
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('VisualMemory: persists image, deduplicates by sha256, recalls self_appearance with cooldown & ignores unrelated chat', async () => {
+  const { createVisualMemory } = await import('../lib/visual-memory.mjs')
+  const { existsSync } = await import('node:fs')
+  const tmpDir = mkdtempSync(join(tmpdir(), 'dafeiyu-vm-'))
+  const store = new DafeiyuStore(tmpDir)
+  let fakeNow = 1_700_000_000_000
+  const vm = createVisualMemory({ store, now: () => fakeNow })
+  // Minimal valid 1x1 PNG bytes
+  const pngBytes = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000000020001e221bc330000000049454e44ae426082',
+    'hex'
+  )
+  const saved1 = await vm.saveImage({
+    bytes: pngBytes,
+    mediaType: 'image/png',
+    label: '大肥鱼自己的样子',
+    caption: '蓝发蓝瞳鲸鱼娘，女仆装配蓝色小鲸鱼围裙和星空鲸鱼尾',
+    category: 'self_appearance',
+    keywords: '立绘,女仆装,蓝发,鲸鱼尾',
+    syncToPhone: false,
+  })
+  assert.ok(saved1.id.startsWith('ma_'))
+  assert.equal(saved1.category, 'self_appearance')
+  assert.ok(existsSync(saved1.file_path))
+
+  // Dedupe by sha256
+  const saved2 = await vm.saveImage({
+    bytes: pngBytes,
+    mediaType: 'image/png',
+    label: '大肥鱼自己的样子',
+    caption: '更新后的外貌描述',
+    category: 'self_appearance',
+    syncToPhone: false,
+  })
+  assert.equal(saved2.id, saved1.id)
+  assert.equal(vm.list().length, 1)
+
+  // Unrelated chat should NOT recall
+  const miss = vm.recallForQuery({ query: '今天中午吃什么外卖好呢', scopeId: 'private:10086', sessionId: 's1' })
+  assert.equal(miss.length, 0)
+
+  // Self-appearance query SHOULD recall
+  const hit1 = vm.recallForQuery({ query: '你长啥样呀给我看看', scopeId: 'private:10086', sessionId: 's1' })
+  assert.equal(hit1.length, 1)
+  assert.equal(hit1[0].id, saved1.id)
+
+  // Immediate repeat in same session is blocked by 15m cooldown
+  const cooldownHit = vm.recallForQuery({ query: '你的女仆装长啥样', scopeId: 'private:10086', sessionId: 's1' })
+  assert.equal(cooldownHit.length, 0)
+
+  // After cooldown expires, recalls again
+  fakeNow += 16 * 60 * 1000
+  const hit2 = vm.recallForQuery({ query: '你的女仆装长啥样', scopeId: 'private:10086', sessionId: 's1' })
+  assert.equal(hit2.length, 1)
+
+  // Delete cleans up DB and disk file
+  const del = await vm.remove(saved1.id, { deleteFile: true })
+  assert.equal(del.deleted, true)
+  assert.equal(existsSync(saved1.file_path), false)
+  store.close()
 })

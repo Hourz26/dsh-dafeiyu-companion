@@ -1,10 +1,12 @@
 import './host-peers.mjs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { DafeiyuStore } from './lib/store.mjs'
+import { DafeiyuStore, DEFAULT_SETTINGS } from './lib/store.mjs'
 import { LifeEngine } from './lib/life.mjs'
 import { MemoryEngine } from './lib/memory-engine.mjs'
 import { OneBotClient } from './lib/onebot.mjs'
+import { WeChatVDisplayChannel } from './lib/wechat-channel.mjs'
+import { ChannelHub } from './lib/channel-hub.mjs'
 import { PrivateChatPipeline, applyReplacementRules, smartSegmentText, computeSegmentDelayMs } from './lib/chat-pipeline.mjs'
 import { ProactiveEngine } from './lib/proactive.mjs'
 import { DshCompanionBridge } from './lib/dsh-bridge.mjs'
@@ -19,7 +21,9 @@ import { TtsEngine } from './lib/tts-engine.mjs'
 import { PhoneController } from './lib/phone-controller.mjs'
 import { VirtualDisplayManager } from './lib/phone-vdisplay.mjs'
 import { PhoneSubAgent } from './lib/phone-subagent.mjs'
-import { installAdminApi } from './lib/admin-api.mjs'
+import { createAdminApi, installDynamicAdminGateway } from './lib/admin-api.mjs'
+import { ProfileManager } from './lib/profile-manager.mjs'
+import { createBridgeMultiplexer } from './lib/bridge-mux.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
 import { createHostJsonSummarizer } from './lib/host-model-router.mjs'
@@ -31,26 +35,22 @@ import { createAntiBrainwashGate, createHabitNotebook } from './lib/soul-habits-
 export const name = 'dafeiyu-companion'
 export const inject = ['systemPrompt', 'tools', 'agents', 'sessions', 'agentDefaultModel', 'sessionPersistence', 'attachments', 'llm']
 
-export async function apply(ctx, config = {}) {
-  const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
-  const dataDir = config.dataDir || process.env.DSH_DAFEIYU_HOME || join(dshHome, 'dafeiyu-companion')
-  const logger = ctx.logger || console
+async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, sharedTransports, bridgeMux, logger }) {
+  const dataDir = profileHost.profileManager.resolveDataDir(profile)
+  const profileId = profile.id
+  const canHandleScene = scene => profileHost.profileManager.getOwnerProfileId(scene) === profileId
+  const { onebot, wechat, vdisplayManager, channelHub } = sharedTransports
 
-  const store = new DafeiyuStore(dataDir)
+  const store = new DafeiyuStore(dataDir, { rootDataDir, profileId })
   let bridge = null
-
-  const onebot = new OneBotClient({
-    getConfig: () => store.getSettings().onebot || {},
-    logger,
-  })
 
   const llmCall = (prompt, opts) => bridge ? bridge.backgroundLlmCall(prompt, opts) : Promise.resolve('')
 
   const life = new LifeEngine({
     store,
     llmCall,
-    syncQqStatus: payload => onebot.connected ? onebot.setDiyOnlineStatus(payload) : Promise.resolve(),
-    syncQqSignature: text => onebot.connected ? onebot.setSelfLongNick(text) : Promise.resolve(),
+    syncQqStatus: payload => (canHandleScene('qq_private') && onebot.connected) ? onebot.setDiyOnlineStatus(payload) : Promise.resolve(),
+    syncQqSignature: text => (canHandleScene('qq_private') && onebot.connected) ? onebot.setSelfLongNick(text) : Promise.resolve(),
   })
   const memoryEngine = new MemoryEngine({ store, llmCall, delegateDynamicMemory: true, delegateLearning: true })
   const tieba = new TiebaReader({ store })
@@ -62,12 +62,11 @@ export async function apply(ctx, config = {}) {
   store.onIdleActivityRecorded = row => lifeSemantic.indexIdleActivity(row).catch(() => {})
   lifeSemantic.backfillMissing({ force: false }).then(res => {
     if (res?.ok && (res.diaryDone > 0 || res.idleDone > 0)) {
-      logger.info?.(`[大肥鱼陪伴] 日记/见闻向量已补齐：日记 ${res.diaryDone} 篇、见闻 ${res.idleDone} 条 (${res.model})`)
+      logger.info?.(`[大肥鱼陪伴:${profile.name}] 日记/见闻向量已补齐：日记 ${res.diaryDone} 篇、见闻 ${res.idleDone} 条 (${res.model})`)
     }
   }).catch(() => {})
   const ttsEngine = new TtsEngine({ store, logger })
   const phoneController = new PhoneController({ store, logger })
-  const vdisplayManager = new VirtualDisplayManager({ store, logger })
   const peopleAligner = createPeopleAligner({ store, requireApproval: true })
   const relayEngine = createRelayEngine({ store })
   const exploration = createExplorationEngine({ store })
@@ -75,6 +74,7 @@ export async function apply(ctx, config = {}) {
   const bookshelf = createBookshelfEngine({ store })
   const antiBrainwashGate = createAntiBrainwashGate({ store })
   const habitNotebook = createHabitNotebook({ store })
+  life.growthTracker = growthTracker
   const stickerAnnotator = createStickerBatchAnnotator({ store, stickerEngine, logger })
   const phoneSubAgent = new PhoneSubAgent({
     store,
@@ -82,6 +82,9 @@ export async function apply(ctx, config = {}) {
     vdisplayManager,
     logger,
     onTaskComplete: async task => {
+      if (task?.status === 'completed' && store.getSettings().life?.growth_tree_enabled !== false) {
+        growthTracker?.recordEvent?.('craft', 6, `完成后台手机任务：${String(task.goal || '').slice(0, 24)}`)
+      }
       const targetQq = task.requesterQq || store.getSettings().onebot?.owner_qq || ''
       if (!targetQq) return
       const settings = store.getSettings()
@@ -127,7 +130,7 @@ export async function apply(ctx, config = {}) {
             }
           }
         } catch (err) {
-          logger.warn?.('[大肥鱼陪伴] 手机子Agent回传大肥鱼会话失败，降级直发:', err?.message || err)
+          logger.warn?.('[大肥鱼陪伴] 手机子Agent回传会话失败，降级直发:', err?.message || err)
         }
       }
 
@@ -135,6 +138,7 @@ export async function apply(ctx, config = {}) {
         spokenText = fallbackText
         if (onebot.connected) {
           await onebot.sendPrivateText(targetQq, fallbackText).catch(() => {})
+          bridge?.mirrorQqExchangeToSession?.({ userId: targetQq, assistantText: fallbackText, reason: 'phone_subagent_fallback' }).catch(() => {})
         }
       }
 
@@ -149,7 +153,7 @@ export async function apply(ctx, config = {}) {
         memoryAdapter?.afterReply({
           personaId: 'default',
           channel: 'qq',
-          sessionId: `dafeiyu-qq-private-${targetQq}`,
+          sessionId: store.privateSessionId(targetQq),
           userId: targetQq,
           mergedUserText: `[后台手机任务] ${task.goal}`,
           assistantReply: spokenText,
@@ -158,7 +162,7 @@ export async function apply(ctx, config = {}) {
     },
   })
 
-  // 独立五阶段记忆引擎（向量 + 图谱 + 生命周期衰减 + 混合召回 + 诊断）
+  // 独立五阶段记忆引擎（按角色卡独立 memory-engine.sqlite）
   const initSettings = store.getSettings()
   const embBase = String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:11435/v1').replace(/\/+$/, '')
   const embKey = String(initSettings.stickers?.embedding_api_key || 'local-bge')
@@ -184,7 +188,7 @@ export async function apply(ctx, config = {}) {
     },
     onImportantDate: async ({ title, month, day, kind, sourceQuote }) => {
       if (title && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        store.upsertImportantDate({ title, month, day, kind: kind || 'interaction', note: sourceQuote || '' })
+        store.addImportantDate({ title, month, day, kind: kind || 'interaction', note: sourceQuote || '', source_quote: sourceQuote || '' })
       }
     },
     config: {
@@ -210,6 +214,7 @@ export async function apply(ctx, config = {}) {
     enableTimers: true,
   })
   life.memoryAdapter = memoryAdapter
+  tieba.memoryAdapter = memoryAdapter
   memoryEngine.onCoreMemoryUpsert = async ({ target_qq, item }) => {
     if (!item?.label || !item?.content) return
     await memoryAdapter.syncCoreMemory({
@@ -232,7 +237,7 @@ export async function apply(ctx, config = {}) {
     if (legacyCore.length) {
       const mig = memoryAdapter.migrateLegacyMemories(legacyCore, 'default')
       if (mig.imported > 0) {
-        logger.info?.(`[大肥鱼陪伴] 已迁移 ${mig.imported} 条旧核心记忆至五阶段记忆引擎 pinned 层`)
+        logger.info?.(`[大肥鱼陪伴:${profile.name}] 已迁移 ${mig.imported} 条旧核心记忆至五阶段记忆引擎 pinned 层`)
       }
     }
   } catch (err) {
@@ -249,7 +254,8 @@ export async function apply(ctx, config = {}) {
     hostChatJson: hostLearningSummarizer,
     antiBrainwashGate,
     config: {
-      enabled: true,
+      enabled: initSettings.learning?.enabled !== false,
+      autoApproveHighConfidence: initSettings.learning?.auto_adopt_enabled === true,
       antiBrainwashEnabled: initSettings.learning?.anti_brainwash_enabled !== false,
       antiBrainwashMinOccurrences: Number(initSettings.learning?.anti_brainwash_min_occurrences ?? 3),
       antiBrainwashMinDays: Number(initSettings.learning?.anti_brainwash_min_days ?? 30),
@@ -271,10 +277,9 @@ export async function apply(ctx, config = {}) {
     enableTimers: true,
     getLegacyCards: () => store.listLearningCards({ limit: 500 }),
   })
-  // 启动后后台静默补齐学习引擎缺失的向量（不阻塞启动）
   learningAdapter.engine.rebuildVectors({ force: false }).then(res => {
     if (res?.ok && (res.styleDone > 0 || res.jargonDone > 0)) {
-      logger.info?.(`[大肥鱼陪伴] 学习引擎已补齐向量：表达 ${res.styleDone} 条、黑话 ${res.jargonDone} 条 (${res.model})`)
+      logger.info?.(`[大肥鱼陪伴:${profile.name}] 学习引擎已补齐向量：表达 ${res.styleDone} 条、黑话 ${res.jargonDone} 条 (${res.model})`)
     }
   }).catch(() => {})
   try {
@@ -282,7 +287,7 @@ export async function apply(ctx, config = {}) {
       const legacyCards = store.listLearningCards({ limit: 500 })
       if (legacyCards.length) {
         const res = learningAdapter.migrateLegacyLearningCards(legacyCards)
-        logger.info?.(`[大肥鱼陪伴] 已迁移旧学习规则：黑话 ${res.jargonImported} 条、表达 ${res.styleImported} 条`)
+        logger.info?.(`[大肥鱼陪伴:${profile.name}] 已迁移旧学习规则：黑话 ${res.jargonImported} 条、表达 ${res.styleImported} 条`)
       }
     }
   } catch (err) {
@@ -294,9 +299,10 @@ export async function apply(ctx, config = {}) {
   const memeForge = new MemeForge({ store, logger })
 
   let pipeline = null
+  const muxSlot = bridgeMux.forProfile(profileId, () => bridge)
 
   bridge = new DshCompanionBridge({
-    ctx,
+    ctx: muxSlot.ctx,
     store,
     life,
     memoryEngine,
@@ -319,16 +325,17 @@ export async function apply(ctx, config = {}) {
     growthTracker,
     bookshelf,
     habitNotebook,
-    onebot,
+    onebot: channelHub,
     onManualStickerSent: (type, id) => pipeline?.noteManualStickerSent?.(type, id),
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
-    resolveImage: img => onebot.resolveImage(img),
+    onUnmanagedPrivateReply: opts => pipeline?.forwardUnmanagedPrivateReply?.(opts),
+    resolveImage: img => channelHub.resolveImage(img),
     sendSticker: (target, filePath) => target.type === 'group'
-      ? onebot.sendGroupImage(target.id, filePath, { asSticker: true })
-      : onebot.sendPrivateImage(target.id, filePath, { asSticker: true }),
+      ? channelHub.sendGroupImage(target.id, filePath, { asSticker: true })
+      : channelHub.sendPrivateImage(target.id, filePath, { asSticker: true }),
     sendVoice: (target, wavBytes) => target.type === 'group'
-      ? onebot.sendGroupRecord(target.id, wavBytes)
-      : onebot.sendPrivateRecord(target.id, wavBytes),
+      ? channelHub.sendGroupRecord(target.id, wavBytes)
+      : channelHub.sendPrivateRecord(target.id, wavBytes),
     logger,
   })
   bridge.install()
@@ -348,12 +355,18 @@ export async function apply(ctx, config = {}) {
     memeEngine,
     gengWiki,
     lifeSemantic,
+    exploration,
+    bookshelf,
+    growthTracker,
+    peopleAligner,
     llmCall,
     onebot,
     sendToModel,
     sendGroupToModel,
+    canHandleScene,
     onGroupWarmSent: (gid, msgIds, text, startedAt) => pipeline?.noteGroupWarmSent?.(gid, msgIds, text, startedAt),
     onPrivateProactiveSent: (qq, text) => pipeline?.noteAssistantPrivateMessage?.(qq, text),
+    onSuppressLastPrivateTurn: (qq, opts) => bridge?.suppressLastPrivateTurn?.(qq, opts),
     getManualVoiceSince: (type, id, sinceTs) => pipeline?.getManualVoiceSince?.(type, id, sinceTs) || null,
     maybeSendAutoVoice: opts => pipeline ? pipeline.maybeSendAutoVoice(opts) : Promise.resolve({ sent: false }),
     maybeSendAutoSticker: opts => pipeline ? pipeline.maybeSendAutoSticker(opts) : Promise.resolve({ sent: false }),
@@ -366,7 +379,7 @@ export async function apply(ctx, config = {}) {
     memoryEngine,
     memoryAdapter,
     learningAdapter,
-    onebot,
+    onebot: channelHub,
     tieba,
     bilibili,
     stickerEngine,
@@ -376,42 +389,229 @@ export async function apply(ctx, config = {}) {
     phoneSubAgent,
     relayEngine,
     growthTracker,
+    habitNotebook,
+    peopleAligner,
     llmCall,
     sendToModel,
     sendGroupToModel,
     proactive,
+    canHandleScene,
     onAutoMediaSent: info => bridge.noteAutoMediaSent(info),
+    onMirrorQqToSession: opts => bridge.mirrorQqExchangeToSession({ ...opts, wakeIfSleeping: true }),
+    onSuppressLastPrivateTurn: (qq, opts) => bridge.suppressLastPrivateTurn(qq, opts),
+    onAbortPrivateTurn: qq => bridge.abortPrivateTurn(qq),
     consumeMediaArchiveText: sid => bridge.consumeLastMediaArchiveText(sid),
     logger,
   })
   pipeline.attach()
 
-  const admin = installAdminApi(ctx, { store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, bilibili, stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController, phoneSubAgent, vdisplayManager, peopleAligner, relayEngine, exploration, growthTracker, bookshelf, antiBrainwashGate, habitNotebook, stickerAnnotator, onebot, proactive, bridge })
+  const api = createAdminApi({
+    store, life, memoryEngine, memoryAdapter, learningAdapter, tieba, bilibili,
+    stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController,
+    phoneSubAgent, vdisplayManager, peopleAligner, relayEngine, exploration,
+    growthTracker, bookshelf, antiBrainwashGate, habitNotebook, stickerAnnotator,
+    onebot, wechat, proactive, bridge, profileHost,
+  })
 
-  // 启动后台服务（生活状态定时推进、今日节目单、自动日记/梦境与每日备份）
   life.runDailyRoutines().catch(() => {})
   const lifeTimer = setInterval(() => {
     life.runDailyRoutines().catch(() => {})
   }, 5 * 60000)
 
-  onebot.start()
   proactive.start()
+
+  let closed = false
+  return {
+    profile,
+    store,
+    bridge,
+    pipeline,
+    proactive,
+    memoryAdapter,
+    learningAdapter,
+    api,
+    async dispose() {
+      if (closed) return
+      closed = true
+      clearInterval(lifeTimer)
+      gengWiki.stopPeriodicSync()
+      proactive.stop()
+      pipeline.dispose()
+      await phoneSubAgent.dispose().catch(() => {})
+      await bridge.dispose()
+      muxSlot.detach()
+      await memoryAdapter.close().catch(() => {})
+      await learningAdapter.close().catch(() => {})
+      store.close()
+    },
+  }
+}
+
+export async function apply(ctx, config = {}) {
+  const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const rootDataDir = config.dataDir || process.env.DSH_DAFEIYU_HOME || join(dshHome, 'dafeiyu-companion')
+  const logger = ctx.logger || console
+
+  const profileManager = new ProfileManager(rootDataDir, { logger })
+  const bridgeMux = createBridgeMultiplexer(ctx)
+  const runtimes = new Map() // profileId -> Runtime
+  let opLock = Promise.resolve()
+
+  const runExclusive = fn => {
+    const next = opLock.then(fn, fn)
+    opLock = next.catch(() => {})
+    return next
+  }
+
+  const getActiveRuntime = () => runtimes.get(profileManager.getActiveId()) || runtimes.values().next().value || null
+
+  // 共享底层传输层（OneBot + 微信虚拟屏）：多卡并存或切卡查看时永不掉线断连
+  const getTransportSettings = (scene = 'qq_private') => {
+    const ownerId = profileManager.getOwnerProfileId(scene)
+    const rt = runtimes.get(ownerId) || runtimes.get('default') || getActiveRuntime()
+    if (rt?.store) return rt.store.getSettings()
+    return structuredClone(DEFAULT_SETTINGS)
+  }
+
+  const transportStoreProxy = {
+    get dataDir() { return rootDataDir },
+    get rootDataDir() { return rootDataDir },
+    getSettings() { return getTransportSettings('wechat') },
+  }
+
+  const onebot = new OneBotClient({
+    getConfig: () => getTransportSettings('qq_private').onebot || {},
+    logger,
+  })
+  const vdisplayManager = new VirtualDisplayManager({ store: transportStoreProxy, logger })
+  const wechat = new WeChatVDisplayChannel({ store: transportStoreProxy, vdisplayManager, logger })
+  const channelHub = new ChannelHub({ qq: onebot, wechat })
+  const sharedTransports = { onebot, wechat, vdisplayManager, channelHub }
+
+  async function reconcileRuntimes() {
+    const needed = new Set(profileManager.getRequiredProfileIds())
+    // 1. 先卸载不再需要的角色卡
+    for (const [pid, rt] of [...runtimes.entries()]) {
+      if (!needed.has(pid)) {
+        runtimes.delete(pid)
+        logger.info?.(`[大肥鱼陪伴] 卸载非活跃角色卡运行时: ${rt.profile?.name || pid} (${pid})`)
+        await rt.dispose().catch(() => {})
+      }
+    }
+    // 2. 启动缺失的必需角色卡
+    for (const pid of needed) {
+      if (runtimes.has(pid)) continue
+      const prof = profileManager.getProfile(pid)
+      if (!prof) continue
+      logger.info?.(`[大肥鱼陪伴] 挂载角色卡运行时: ${prof.name} (${pid})`)
+      const rt = await bootProfileRuntime(ctx, {
+        rootDataDir,
+        profile: prof,
+        profileHost,
+        sharedTransports,
+        bridgeMux,
+        logger,
+      })
+      runtimes.set(pid, rt)
+    }
+  }
+
+  const profileHost = {
+    profileManager,
+    getSummary() {
+      return {
+        ...profileManager.getSummary(),
+        mounted_ids: [...runtimes.keys()],
+      }
+    },
+    async switchProfile(targetId) {
+      return runExclusive(async () => {
+        const target = profileManager.getProfile(targetId)
+        if (!target) throw new Error(`角色卡不存在: ${targetId}`)
+        const prevId = profileManager.getActiveId()
+        if (prevId === target.id && runtimes.has(target.id)) {
+          return { ok: true, switched: false, ...this.getSummary() }
+        }
+        logger.info?.(`[大肥鱼陪伴] 切换主控/面板角色卡: ${prevId} -> ${target.name} (${target.id})`)
+        profileManager.setActiveId(target.id)
+        try {
+          await reconcileRuntimes()
+          return { ok: true, switched: true, ...this.getSummary() }
+        } catch (err) {
+          logger.error?.('[大肥鱼陪伴] 切换角色卡失败，回滚:', err?.stack || err?.message || err)
+          try {
+            profileManager.setActiveId(prevId)
+            await reconcileRuntimes()
+          } catch {}
+          throw err
+        }
+      })
+    },
+    async updateSceneRouting(patch = {}) {
+      return runExclusive(async () => {
+        const routing = profileManager.setSceneRouting(patch)
+        await reconcileRuntimes()
+        logger.info?.(`[大肥鱼陪伴] 场景分流已更新: enabled=${routing.enabled} qq_private=${routing.qq_private} qq_group=${routing.qq_group} wechat=${routing.wechat} tieba=${routing.tieba} bilibili=${routing.bilibili}`)
+        return { ok: true, scene_routing: routing, ...this.getSummary() }
+      })
+    },
+    async createProfile(opts = {}) {
+      return runExclusive(async () => {
+        const created = profileManager.createProfile(opts)
+        let switched = false
+        if (opts.switch_now === true) {
+          profileManager.setActiveId(created.profile.id)
+          await reconcileRuntimes()
+          switched = true
+        }
+        return { ok: true, created: created.profile, copied_assets: created.copiedAssets, switched, ...this.getSummary() }
+      })
+    },
+    async updateProfile(id, patch = {}) {
+      return runExclusive(async () => {
+        const updated = profileManager.updateProfile(id, patch)
+        const rt = runtimes.get(updated.id)
+        if (rt) {
+          rt.profile = updated
+          if (patch.name !== undefined && patch.sync_role_name !== false) {
+            try { rt.store.updateSettings({ role_name: updated.name }) } catch {}
+          }
+        }
+        return { ok: true, profile: updated, ...this.getSummary() }
+      })
+    },
+    async deleteProfile(id) {
+      return runExclusive(async () => {
+        const wasActive = profileManager.getActiveId() === id
+        const existingRt = runtimes.get(id)
+        if (existingRt) {
+          runtimes.delete(id)
+          await existingRt.dispose().catch(() => {})
+        }
+        const removed = profileManager.deleteProfile(id)
+        await reconcileRuntimes()
+        return { ok: true, deleted: removed, switched_to_default: wasActive, ...this.getSummary() }
+      })
+    },
+  }
+
+  await reconcileRuntimes()
+  onebot.start()
+  wechat.start()
+  const gateway = installDynamicAdminGateway(ctx, { getRuntime: () => getActiveRuntime() })
 
   let closed = false
   return async () => {
     if (closed) return
     closed = true
-    clearInterval(lifeTimer)
-    gengWiki.stopPeriodicSync()
-    proactive.stop()
-    pipeline.dispose()
+    gateway.dispose()
+    wechat.stop()
     onebot.stop()
-    admin.dispose()
-    await phoneSubAgent.dispose().catch(() => {})
     await vdisplayManager.dispose().catch(() => {})
-    await bridge.dispose()
-    await memoryAdapter.close().catch(() => {})
-    await learningAdapter.close().catch(() => {})
-    store.close()
+    for (const rt of [...runtimes.values()]) {
+      await rt.dispose().catch(() => {})
+    }
+    runtimes.clear()
+    bridgeMux.disposeAll()
   }
 }

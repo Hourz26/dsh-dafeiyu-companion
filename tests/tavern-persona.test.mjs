@@ -54,7 +54,7 @@ test('酒馆式人格引擎：无损迁移 + 分场景积木 + 世界书关键�
   assert.match(privHit.systemPrompt, /平时爱和 主人 互损/)
   assert.doesNotMatch(privHit.systemPrompt, /公开区/)
   assert.match(privHit.postHistoryPrompt, /玩魂游很菜但嘴硬/)
-  assert.match(privHit.postHistoryPrompt, /贴脸提醒/)
+  assert.match(privHit.postHistoryPrompt, /记住你是鲜活有脾气的/)
   assert.equal(privHit.matchedLore.length, 2) // 外号 + 游戏偏好
 
   const tiebaHit = compileTavernPrompt({ role_name: '大肥鱼', tavern_persona: tavern }, {
