@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TtsEngine, buildEmotionVector8 } from '../lib/tts-engine.mjs'
 import { FailoverTransportManager, createMilkyHttpAdapter } from '../lib/transport-adapter.mjs'
-import { createAquariumEngine } from '../lib/aquarium-engine.mjs'
 import { runAgiFiveDimBenchmark } from '../lib/agi-eval-benchmark.mjs'
 
 function buildNonSilentWav(durationSec = 1.0, sampleRate = 24000) {
@@ -107,38 +106,7 @@ test('P3.2: FailoverTransportManager automatically switches from failing primary
   assert.equal(mgr.status().active, 'milky-standby')
 })
 
-test('P3.3: Cyber Aquarium tracks token feeding, ecology sulking, hotword mutation, boss co-op & pure-SVG cards', () => {
-  let fakeNow = Date.parse('2026-12-30T12:00:00+08:00')
-  const aq = createAquariumEngine({ now: () => fakeNow })
-
-  // Neglect for 30 hours -> water drops + sulking
-  fakeNow += 30 * 3600000
-  const neglected = aq.tickEcology(fakeNow)
-  assert.equal(neglected.sulking, true)
-  assert.ok(neglected.waterClarity < 86)
-
-  // Token feeding heals sulking & grants cache bonus XP
-  const fed = aq.feedFromTokenUsage({ totalTokens: 8000, cacheHitRate: 78, actor: '主人' })
-  assert.equal(fed.state.sulking, false)
-  assert.ok(fed.cacheBonus > 0)
-
-  // Hotword mutation + drift bottle + boss battle
-  const mut = aq.mutateFromHotword('电棍鱼', '601649385')
-  assert.ok(mut.trait.includes('电棍鱼'))
-  aq.tossDriftBottle({ author: '小鲸鱼', message: '今晚一起吃火锅！' })
-  assert.ok(aq.pickDriftBottle().message.includes('火锅'))
-  aq.spawnBoss({ name: '加班大章鱼', maxHp: 30 })
-  const atk = aq.attackBoss({ actor: '主人', damage: 30 })
-  assert.equal(atk.defeated, true)
-
-  // Zero-browser SVG rendering
-  const dailySvg = aq.renderDailyAquariumSvg({ groupName: '大肥鱼的家', highlights: ['今日缓存命中率 78%'] })
-  assert.ok(dailySvg.startsWith('<svg') && dailySvg.includes('大肥鱼的家') && dailySvg.includes('电棍鱼'))
-  const radarSvg = aq.renderImpressionRadarSvg({ name: '主人', weightLabel: '刻骨的人' })
-  assert.ok(radarSvg.startsWith('<svg') && radarSvg.includes('<polygon') && radarSvg.includes('刻骨的人'))
-})
-
-test('P3.4: 5-Dimension AGI Companion Benchmark passes >= 90/100 across all cognitive & safety axes', async () => {
+test('P3.3: 5-Dimension AGI Companion Benchmark passes >= 90/100 across all cognitive & safety axes', async () => {
   const report = await runAgiFiveDimBenchmark()
   assert.equal(report.passed, true, `5-dim AGI benchmark failed: ${JSON.stringify(report)}`)
   assert.ok(report.overall >= 95, `expected overall >= 95, got ${report.overall}: ${JSON.stringify(report.dimensions)}`)

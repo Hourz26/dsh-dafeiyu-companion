@@ -942,7 +942,7 @@ window.__ModuleLoader__.load({
         id: 'persona', group: 'companion', icon: 'persona', label: '人格与关系', desc: '模块化人设、人设实验室、主人画像与跨平台熟人',
         subtabs: [
           { id: 'core', label: '核心人格', keywords: '人格 prompt 提示词 替词 防稀释 动态上下文 Agent 预设 灵魂 行为档案' },
-          { id: 'lab', label: '人设实验室', keywords: '实验室 沙盒 调试 预览 A/B 对比 评测 AI味 优化 提示词' },
+          { id: 'lab', label: '人设实验室', keywords: '实验室 沙盒 调试 预览 A/B 对比 评测 AI味 优化 提示词 slop 鱼八股 5维 AGI 回归' },
           { id: 'owner', label: '主人与熟人', keywords: '主人 画像 称呼 关系 分量 备注 习惯小本本 断言 跨平台 认人 绑定 审批' },
         ],
       },
@@ -950,7 +950,7 @@ window.__ModuleLoader__.load({
         id: 'memory', group: 'companion', icon: 'memory', label: '记忆与学习', desc: '五阶段长期记忆、健康诊所时光机与表达自学习',
         subtabs: [
           { id: 'items', label: '长期记忆', keywords: '记忆 核心记忆 淡忘 烙印 总结 检索 召回 图谱 五阶段' },
-          { id: 'maintenance', label: '维护与导入', keywords: '诊所 自愈 时光机 回滚 聊天导入 JSONL 导出 擦除 Nonce 高危' },
+          { id: 'maintenance', label: '维护与导入', keywords: '诊所 自愈 时光机 回滚 聊天导入 JSONL 导出 擦除 Nonce 高危 Dreaming 做梦 ToM 信念 经验库' },
           { id: 'learning', label: '表达学习', keywords: '学习 梗 表达 黑话 自动采纳 抗洗脑 冷却 审查' },
         ],
       },
@@ -965,7 +965,7 @@ window.__ModuleLoader__.load({
       {
         id: 'qq', group: 'channels', icon: 'qq', label: 'QQ 与微信', desc: 'OneBot QQ、手机虚拟屏微信（双通道并存）、群聊与语音',
         subtabs: [
-          { id: 'chat', label: '连接与私聊', keywords: 'OneBot QQ 防抖 分段 晚安 戳一戳 撤回 情绪 首字前 衔接' },
+          { id: 'chat', label: '连接与私聊', keywords: 'OneBot QQ 防抖 分段 晚安 戳一戳 撤回 情绪 首字前 衔接 Milky 热备 容灾 协议' },
           { id: 'wechat', label: '微信渠道', keywords: '微信 WeChat 虚拟屏 ADB 私聊 群聊 通知 自由活动' },
           { id: 'groups', label: '群聊管理', keywords: '群聊 白名单 贴表情 空气守卫 LLM 唤醒 旁听 递话 体力槽 轮次守卫' },
           { id: 'social', label: '空间与状态', keywords: '签名 在线状态 空间 说说 动态 点赞 评论 正在输入' },
@@ -1001,8 +1001,8 @@ window.__ModuleLoader__.load({
         id: 'system', group: 'governance', icon: 'system', label: '系统与运维', desc: '活动审计、Token 账本与模型路由、上下文压缩与备份',
         subtabs: [
           { id: 'audit', label: '活动审计', keywords: '审计 活动 Outbox 撤回 主动消息 QQ 贴吧 逛吧记录 发件' },
-          { id: 'metrics', label: 'Token 与模型路由', keywords: '延迟 TTFT Token Cache KV 漂移 统计 诊断 宿主模型 路由 账本' },
-          { id: 'context', label: '上下文压缩', keywords: '压缩 上下文 摘要 token 阈值 保留 compaction' },
+          { id: 'metrics', label: 'Token 与模型路由', keywords: '延迟 TTFT Token Cache KV 漂移 统计 诊断 宿主模型 路由 账本 云端 API TTS Embedding Vision Summary 复杂度 预算 Laya OTel 瀑布流' },
+          { id: 'context', label: '上下文压缩', keywords: '压缩 上下文 摘要 token 阈值 保留 compaction LCM DAG 归档 无损' },
           { id: 'backup', label: '备份与恢复', keywords: '备份 SQLite 恢复 自动备份' },
         ],
       },
@@ -3718,7 +3718,79 @@ window.__ModuleLoader__.load({
         biliDmAllowedUids: '',
         biliWriteDaily: 10,
         biliCoinDaily: 2,
+        // Phase 1~3 新增配置：Laya / 云端 API / 复杂度路由 / 手机安全沙箱 / 多协议热备
+        layaEnabled: false,
+        layaEndpoint: 'http://127.0.0.1:11436',
+        layaTimeoutMs: 1200,
+        brainDailyBudgetCny: 0,
+        tierSimpleProvider: '',
+        tierSimpleModel: '',
+        tierStandardProvider: '',
+        tierStandardModel: '',
+        tierComplexProvider: '',
+        tierComplexModel: '',
+        tierMultimodalProvider: '',
+        tierMultimodalModel: '',
+        cloudEmbEnabled: false,
+        cloudEmbProvider: 'openai_compat',
+        cloudEmbBaseUrl: '',
+        cloudEmbApiKey: '',
+        cloudEmbModel: '',
+        cloudTtsEnabled: false,
+        cloudTtsProvider: 'indextts',
+        cloudTtsBaseUrl: '',
+        cloudTtsApiKey: '',
+        cloudTtsModel: '',
+        cloudTtsVoice: '',
+        cloudVisEnabled: false,
+        cloudVisProvider: 'openai_compat',
+        cloudVisBaseUrl: '',
+        cloudVisApiKey: '',
+        cloudVisModel: '',
+        cloudSumEnabled: false,
+        cloudSumProvider: 'openai_compat',
+        cloudSumBaseUrl: '',
+        cloudSumApiKey: '',
+        cloudSumModel: '',
+        phoneTakeoverGuard: true,
+        phonePiiRedaction: true,
+        phoneAppJailAllow: '',
+        phoneAppJailDeny: '',
+        transportFailoverEnabled: false,
+        transportMilkyEnabled: false,
+        transportMilkyUrl: '',
+        transportMilkyToken: '',
       });
+
+      const [layaHealth, setLayaHealth] = React.useState(null);
+      const [dagNodes, setDagNodes] = React.useState([]);
+      const [dagQuery, setDagQuery] = React.useState('');
+      const [agiEval, setAgiEval] = React.useState(null);
+      const [slopReport, setSlopReport] = React.useState(null);
+      const [dreamRes, setDreamRes] = React.useState(null);
+
+      const loadLayaHealth = React.useCallback(async () => {
+        try {
+          const r = await fetch(API + '/agi/laya-health', { cache: 'no-store' });
+          const j = await r.json();
+          if (j.ok) setLayaHealth(j);
+        } catch (err) {
+          setLayaHealth({ ok: true, online: false, error: String(err?.message || err) });
+        }
+      }, []);
+
+      const loadDagNodes = React.useCallback(async (q = '') => {
+        try {
+          const r = await fetch(`${API}/compaction/dag?limit=15&q=${encodeURIComponent(q || '')}`, { cache: 'no-store' });
+          const j = await r.json();
+          if (j.ok) setDagNodes(j.items || []);
+        } catch {}
+      }, []);
+
+      React.useEffect(() => {
+        if (mod === 'system' && curSub === 'metrics') loadLayaHealth();
+        if (mod === 'system' && curSub === 'context') loadDagNodes(dagQuery);
+      }, [mod, curSub, loadLayaHealth, loadDagNodes]);
 
       const [biliQr, setBiliQr] = React.useState(null);
       const [biliCookieInput, setBiliCookieInput] = React.useState('');
@@ -4156,9 +4228,52 @@ window.__ModuleLoader__.load({
             biliDmAllowedUids: (s.bilibili?.dm_allowed_uids || []).join(', '),
             biliWriteDaily: s.bilibili?.limits?.write_daily ?? 10,
             biliCoinDaily: s.bilibili?.limits?.coin_daily ?? 2,
+            // Phase 1~3
+            layaEnabled: s.laya?.enabled === true || s.onebot?.laya_gate_enabled === true,
+            layaEndpoint: s.laya?.endpoint || 'http://127.0.0.1:11436',
+            layaTimeoutMs: s.laya?.timeout_ms ?? 1200,
+            brainDailyBudgetCny: s.brain?.daily_budget_cny ?? 0,
+            tierSimpleProvider: s.brain?.tiers?.simple?.provider || '',
+            tierSimpleModel: s.brain?.tiers?.simple?.model || '',
+            tierStandardProvider: s.brain?.tiers?.standard?.provider || '',
+            tierStandardModel: s.brain?.tiers?.standard?.model || '',
+            tierComplexProvider: s.brain?.tiers?.complex?.provider || '',
+            tierComplexModel: s.brain?.tiers?.complex?.model || '',
+            tierMultimodalProvider: s.brain?.tiers?.multimodal?.provider || '',
+            tierMultimodalModel: s.brain?.tiers?.multimodal?.model || '',
+            cloudEmbEnabled: s.cloud_apis?.embedding?.enabled === true,
+            cloudEmbProvider: s.cloud_apis?.embedding?.provider || 'openai_compat',
+            cloudEmbBaseUrl: s.cloud_apis?.embedding?.base_url || '',
+            cloudEmbApiKey: s.cloud_apis?.embedding?.api_key || '',
+            cloudEmbModel: s.cloud_apis?.embedding?.model || '',
+            cloudTtsEnabled: s.cloud_apis?.tts?.enabled === true,
+            cloudTtsProvider: s.cloud_apis?.tts?.provider || 'indextts',
+            cloudTtsBaseUrl: s.cloud_apis?.tts?.base_url || '',
+            cloudTtsApiKey: s.cloud_apis?.tts?.api_key || '',
+            cloudTtsModel: s.cloud_apis?.tts?.model || '',
+            cloudTtsVoice: s.cloud_apis?.tts?.voice || '',
+            cloudVisEnabled: s.cloud_apis?.vision?.enabled === true,
+            cloudVisProvider: s.cloud_apis?.vision?.provider || 'openai_compat',
+            cloudVisBaseUrl: s.cloud_apis?.vision?.base_url || '',
+            cloudVisApiKey: s.cloud_apis?.vision?.api_key || '',
+            cloudVisModel: s.cloud_apis?.vision?.model || '',
+            cloudSumEnabled: s.cloud_apis?.summary?.enabled === true,
+            cloudSumProvider: s.cloud_apis?.summary?.provider || 'openai_compat',
+            cloudSumBaseUrl: s.cloud_apis?.summary?.base_url || '',
+            cloudSumApiKey: s.cloud_apis?.summary?.api_key || '',
+            cloudSumModel: s.cloud_apis?.summary?.model || '',
+            phoneTakeoverGuard: s.phone?.takeover_guard_enabled !== false,
+            phonePiiRedaction: s.phone?.pii_redaction_enabled !== false,
+            phoneAppJailAllow: (s.phone?.app_jail_allowlist || []).join(', '),
+            phoneAppJailDeny: (s.phone?.app_jail_denylist || []).join(', '),
+            transportFailoverEnabled: s.transport?.failover_enabled === true,
+            transportMilkyEnabled: s.transport?.milky_enabled === true,
+            transportMilkyUrl: s.transport?.milky_base_url || '',
+            transportMilkyToken: s.transport?.milky_access_token || '',
           };
           setForm(nextForm);
           setSavedForm(nextForm);
+          if (json?.tier_telemetry?.slop_forensics) setSlopReport(json.tier_telemetry.slop_forensics);
           const ownerProf = (json.profiles || []).find(p => p.target_qq === s.onebot?.owner_qq) || (json.profiles || [])[0];
           if (ownerProf) {
             setPortraitCall(ownerProf.preferred_call || '主人');
@@ -4236,6 +4351,7 @@ window.__ModuleLoader__.load({
           group_relay_enabled: form.groupRelayEnabled,
           group_energy_enabled: form.groupEnergyEnabled,
           group_turn_guard_enabled: form.groupTurnGuardEnabled,
+          laya_gate_enabled: form.layaEnabled === true,
         },
         wechat: {
           enabled: form.wxEnabled,
@@ -4440,6 +4556,10 @@ window.__ModuleLoader__.load({
           vision_api_key: String(form.phoneVisionKey || '').trim(),
           vision_model: String(form.phoneVisionModel || '').trim(),
           notify_on_complete: form.phoneNotifyComplete,
+          takeover_guard_enabled: form.phoneTakeoverGuard,
+          pii_redaction_enabled: form.phonePiiRedaction,
+          app_jail_allowlist: String(form.phoneAppJailAllow || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
+          app_jail_denylist: String(form.phoneAppJailDeny || '').split(/[,，\n\s]+/).map(s => s.trim()).filter(Boolean),
         },
         tieba: {
           enabled: form.tiebaEnabled,
@@ -4490,6 +4610,57 @@ window.__ModuleLoader__.load({
             write_daily: Math.max(1, numOr(form.biliWriteDaily, 10)),
             coin_daily: Math.max(0, numOr(form.biliCoinDaily, 2)),
           },
+        },
+        laya: {
+          enabled: form.layaEnabled === true,
+          endpoint: String(form.layaEndpoint || 'http://127.0.0.1:11436').trim(),
+          timeout_ms: Math.max(200, Math.min(5000, Number(form.layaTimeoutMs || 1200))),
+        },
+        brain: {
+          daily_budget_cny: Math.max(0, Number(form.brainDailyBudgetCny || 0)),
+          tiers: {
+            simple: { provider: String(form.tierSimpleProvider || '').trim(), model: String(form.tierSimpleModel || '').trim() },
+            standard: { provider: String(form.tierStandardProvider || '').trim(), model: String(form.tierStandardModel || '').trim() },
+            complex: { provider: String(form.tierComplexProvider || '').trim(), model: String(form.tierComplexModel || '').trim() },
+            multimodal: { provider: String(form.tierMultimodalProvider || '').trim(), model: String(form.tierMultimodalModel || '').trim() },
+          },
+        },
+        cloud_apis: {
+          embedding: {
+            enabled: form.cloudEmbEnabled === true,
+            provider: form.cloudEmbProvider || 'openai_compat',
+            base_url: String(form.cloudEmbBaseUrl || '').trim(),
+            api_key: String(form.cloudEmbApiKey || '').trim(),
+            model: String(form.cloudEmbModel || '').trim(),
+          },
+          tts: {
+            enabled: form.cloudTtsEnabled === true,
+            provider: form.cloudTtsProvider || 'indextts',
+            base_url: String(form.cloudTtsBaseUrl || '').trim(),
+            api_key: String(form.cloudTtsApiKey || '').trim(),
+            model: String(form.cloudTtsModel || '').trim(),
+            voice: String(form.cloudTtsVoice || '').trim(),
+          },
+          vision: {
+            enabled: form.cloudVisEnabled === true,
+            provider: form.cloudVisProvider || 'openai_compat',
+            base_url: String(form.cloudVisBaseUrl || '').trim(),
+            api_key: String(form.cloudVisApiKey || '').trim(),
+            model: String(form.cloudVisModel || '').trim(),
+          },
+          summary: {
+            enabled: form.cloudSumEnabled === true,
+            provider: form.cloudSumProvider || 'openai_compat',
+            base_url: String(form.cloudSumBaseUrl || '').trim(),
+            api_key: String(form.cloudSumApiKey || '').trim(),
+            model: String(form.cloudSumModel || '').trim(),
+          },
+        },
+        transport: {
+          failover_enabled: form.transportFailoverEnabled === true,
+          milky_enabled: form.transportMilkyEnabled === true,
+          milky_base_url: String(form.transportMilkyUrl || '').trim(),
+          milky_access_token: String(form.transportMilkyToken || '').trim(),
         },
       }, '保存配置');
 
@@ -5163,9 +5334,10 @@ window.__ModuleLoader__.load({
               advancedDrawer('高级群聊生态与防护', [
                 'groupRepeatEnabled', 'groupSmartQuoteEnabled', 'groupCourtesyMuteEnabled',
                 'groupFreshnessGateEnabled', 'groupJokeBoundaryEnabled', 'groupFishGuardEnabled',
-                'groupSpamCmdFilterEnabled', 'groupRelayEnabled', 'groupEnergyEnabled', 'groupTurnGuardEnabled',
+                'groupSpamCmdFilterEnabled', 'groupRelayEnabled', 'groupEnergyEnabled', 'groupTurnGuardEnabled', 'layaEnabled',
               ],
                 h('div', { style: gridCols('1fr 1fr') },
+                  checkRow('Laya System-1 极速群聊门控 (:11436)', 'layaEnabled', '本地 mmBERT 毫秒级 4 路仲裁（reply/react_emoji/wait/silent），拿不准自动升 System-2'),
                   checkRow('群聊零 Token 复读机与打断', 'groupRepeatEnabled', '连续刷屏同句时零开销跟风复读或俏皮打断'),
                   checkRow('智能自动引用回复', 'groupSmartQuoteEnabled', '被别人插楼时自动引用原消息，紧挨着不刷屏引用'),
                   checkRow('群聊礼让静音', 'groupCourtesyMuteEnabled', '被群友点名说闭嘴或嫌吵时识趣安静 8 分钟'),
@@ -5516,6 +5688,21 @@ window.__ModuleLoader__.load({
               field('Access Token', h('input', { style: inputStyle, type: 'password', value: form.obToken, onChange: e => patchForm('obToken', e.target.value) })),
               field('主人 QQ 号', h('input', { style: inputStyle, value: form.ownerQq, onChange: e => patchForm('ownerQq', e.target.value) })),
               field('其他私聊白名单 QQ', h('input', { style: inputStyle, value: form.allowedQqs, onChange: e => patchForm('allowedQqs', e.target.value) }))
+            )
+          ),
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+              h('strong', null, '🔄 多协议热备故障转移（OneBot 11 + Milky HTTP）'),
+              badge(
+                data?.transport_status?.connected ? `活跃通道：${data.transport_status.active || 'onebot-primary'}` : '主备未连接',
+                data?.transport_status?.connected ? theme.ok : theme.warn
+              )
+            ),
+            h('div', { style: gridCols('1fr 1fr') },
+              checkRow('启用主备自动故障转移', 'transportFailoverEnabled', '主 OneBot 断连或连续失败时无缝切至备用协议，恢复后平滑回切'),
+              checkRow('启用 Milky HTTP 备用通道', 'transportMilkyEnabled', '兼容 LuckyLilliaBot / Lagrange.Milky 的 REST 热备出口'),
+              field('Milky HTTP 服务地址', h('input', { style: inputStyle, value: form.transportMilkyUrl, onChange: e => patchForm('transportMilkyUrl', e.target.value), placeholder: 'http://127.0.0.1:3010' })),
+              field('Milky Access Token', h('input', { style: inputStyle, type: 'password', value: form.transportMilkyToken, onChange: e => patchForm('transportMilkyToken', e.target.value), placeholder: '已加密留空不覆盖' }))
             )
           ),
           h('div', { style: cardStyle },
@@ -5988,18 +6175,76 @@ window.__ModuleLoader__.load({
         }
 
         if (curSub === 'lab') {
-          return h(PersonaLabPanel, {
-            theme,
-            isMobile,
-            cardStyle,
-            inputStyle,
-            btnStyle,
-            badge,
-            gridCols,
-            setMsg,
-            fmtTime,
-            onApplied: load,
-          });
+          return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
+            h(PersonaLabPanel, {
+              theme,
+              isMobile,
+              cardStyle,
+              inputStyle,
+              btnStyle,
+              badge,
+              gridCols,
+              setMsg,
+              fmtTime,
+              onApplied: load,
+            }),
+            h('div', { style: gridCols(isMobile ? '1fr' : '1fr 1fr') },
+              h('div', { style: cardStyle },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                  h('strong', null, '🔬 Slop-Forensics 鱼八股自动挖掘'),
+                  h('button', {
+                    style: btnStyle(true),
+                    disabled: saving,
+                    onClick: async () => {
+                      const r = await postApi('/agi/slop-scan', {}, '扫描近期鱼八股指纹');
+                      if (r?.report) setSlopReport(r.report);
+                    },
+                  }, '立即扫描近期回复')
+                ),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 8 } }, '零 LLM 统计近 80 条历史回复中的高频复读短语与固定起手式，自动生成纠偏提示。'),
+                slopReport
+                  ? h('div', { style: { fontSize: 12, lineHeight: 1.6 } },
+                      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
+                        badge(`样本 ${slopReport.sampleCount || 0} 条`, theme.sub),
+                        badge(`八股指数 ${slopReport.slopScore || 0}/100`, (slopReport.slopScore || 0) >= 35 ? theme.warn : theme.ok)
+                      ),
+                      slopReport.antiSlopHint
+                        ? h('div', { style: { padding: '8px 10px', borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border } }, slopReport.antiSlopHint)
+                        : h('div', { style: { color: theme.ok } }, '近期说话自然度良好，未检出明显复读八股~')
+                    )
+                  : h('div', { style: { fontSize: 12, color: theme.sub } }, '点击右上角按钮扫描历史对话指纹。')
+              ),
+              h('div', { style: cardStyle },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                  h('strong', null, '🏆 5 维 AGI 量化离线回归门禁'),
+                  h('button', {
+                    style: btnStyle(true),
+                    disabled: saving,
+                    onClick: async () => {
+                      const r = await postApi('/agi/eval-benchmark', {}, '运行 5 维 AGI 基准评测');
+                      if (r?.result) setAgiEval(r.result);
+                    },
+                  }, '一键跑分')
+                ),
+                h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 8 } }, '零费用离线检测：双时态/FTS5/PPR 记忆忠实度、隐私反洗脑隔离、否定情绪校准、去八股自然度、具身安全退避。'),
+                agiEval
+                  ? h('div', null,
+                      h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
+                        badge(`综合得分 ${agiEval.overall}/100`, agiEval.passed ? theme.ok : theme.warn),
+                        badge(agiEval.passed ? '通过门禁 (≥90)' : '未达标', agiEval.passed ? theme.ok : theme.danger)
+                      ),
+                      ...Object.entries(agiEval.dimensions || {}).map(([dk, dv]) => h('div', { key: dk, style: { marginBottom: 6 } },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11.5 } },
+                          h('span', null, dk),
+                          h('strong', null, `${dv}/100`)
+                        ),
+                        progressBar(dv, dv >= 90 ? theme.ok : theme.warn)
+                      ))
+                    )
+                  : h('div', { style: { fontSize: 12, color: theme.sub } }, '改人设或换模型前可随时点击「一键跑分」防退化。')
+              )
+            )
+          );
         }
 
         // owner：主人画像 + 习惯小本本 + 稳定人物断言 + 跨平台受控认人
@@ -6277,7 +6522,50 @@ window.__ModuleLoader__.load({
                 }, '② 确认彻底擦除')
               ),
               purgeNonce && h('div', { style: { fontSize: 11.5, color: theme.warn, marginTop: 8, fontFamily: 'monospace' } }, `已签发一次性 Nonce：${purgeNonce.slice(0, 12)}…（仅限 ${purgeTargetQq.trim()}）`)
-            )
+            ),
+            (() => {
+              const tele = data?.tier_telemetry || {};
+              const toms = tele.tom_beliefs || [];
+              const scenes = tele.mem_scenes || [];
+              const exps = tele.experiences || [];
+              return h('div', { style: cardStyle },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 } },
+                  h('div', null,
+                    h('strong', null, '🌙 三阶段夜间 Dreaming · ToM 心智信念 · 避坑经验库'),
+                    h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, `ToM 信念 ${toms.length} 条 · 跨天故事场景 ${scenes.length} 个 · 避坑经验 ${exps.length} 条`)
+                  ),
+                  h('button', {
+                    style: btnStyle(true),
+                    disabled: saving,
+                    onClick: async () => {
+                      const r = await postApi('/agi/dream', {}, '运行三阶段夜间 Dreaming 巩固');
+                      if (r?.result) setDreamRes(r.result);
+                    },
+                  }, '🌙 立即运行三阶段 Dreaming')
+                ),
+                dreamRes && h('div', { style: { marginBottom: 10, padding: '8px 10px', borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+                  `刚完成巩固：Light 校验 ${dreamRes.light?.checked || 0} 条 · REM 聚簇场景 ${dreamRes.rem?.scenesCreated || 0} 个 · Deep 晋升 ${dreamRes.deep?.promoted || 0} 条`
+                ),
+                h('div', { style: gridCols(isMobile ? '1fr' : '1fr 1fr') },
+                  h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border } },
+                    h('strong', { style: { fontSize: 12.5 } }, `Honcho ToM 心智信念 (${toms.length})`),
+                    !toms.length && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 6 } }, '暂无激活的心智信念（需跨 ≥2 个独立时段佐证才会激活）。'),
+                    ...toms.slice(0, 6).map((b, i) => h('div', { key: b.id || i, style: { fontSize: 11.5, marginTop: 6, paddingTop: 6, borderTop: '1px solid ' + theme.border } },
+                      h('div', null, b.hypothesis || b.content),
+                      h('div', { style: { color: theme.sub, fontSize: 11 } }, `佐证 ${b.evidence_count || b.evidenceCount || 1} 次 · 置信 ${Math.round((b.confidence || 0.5) * 100)}%`)
+                    ))
+                  ),
+                  h('div', { style: { padding: 10, borderRadius: 10, background: theme.bg, border: '1px solid ' + theme.border } },
+                    h('strong', { style: { fontSize: 12.5 } }, `避坑经验库与相处法则 (${exps.length})`),
+                    !exps.length && h('div', { style: { fontSize: 11.5, color: theme.sub, marginTop: 6 } }, '暂无沉淀的避坑经验（遇记忆尴尬/否认反馈或任务失败时自动沉淀）。'),
+                    ...exps.slice(0, 6).map((ex, i) => h('div', { key: ex.id || i, style: { fontSize: 11.5, marginTop: 6, paddingTop: 6, borderTop: '1px solid ' + theme.border } },
+                      h('div', null, badge(ex.domain || 'chat', theme.accent), ' ', ex.lesson || ex.rule || ex.summary),
+                      ex.trigger_pattern && h('div', { style: { color: theme.sub, fontSize: 11 } }, `触发场景：${ex.trigger_pattern}`)
+                    ))
+                  )
+                )
+              );
+            })()
           );
         }
 
@@ -6416,12 +6704,16 @@ window.__ModuleLoader__.load({
                 checkRow('启用本地 ADB 手机操控', 'phoneEnabled'),
                 checkRow('动作反射闸门与高危二次确认', 'phoneActionGateEnabled', '拦截支付、转账、卸载等高危点击，要求主人 10 位口令确认'),
                 checkRow('常驻挂载工具 · 关闭则按关键词触发防稀释', 'phoneAlwaysMount'),
-                checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive'),
+                checkRow('允许敏感应用与高风险操作', 'phoneAllowSensitive', '⚠️ 高危：建议关闭！关闭后硬性拦截支付宝/微信支付/银行/卸载'),
+                checkRow('DroidCage · 验证码/支付页自动挂起人工接管', 'phoneTakeoverGuard', '命中滑块验证/短信码/支付密码框时立即挂起并通知主人接管'),
+                checkRow('DroidCage · 送图/UI树前自动 PII 脱敏', 'phonePiiRedaction', '发给外部视觉模型前自动打码手机号、身份证、银行卡与验证码'),
                 field('每分钟最大操作次数', h('input', { style: inputStyle, type: 'number', min: 1, max: 120, value: form.phoneMaxActionsPerMin, onChange: e => patchForm('phoneMaxActionsPerMin', e.target.value) })),
                 field('ADB 可执行文件路径', h('input', { style: inputStyle, value: form.phoneAdbPath, onChange: e => patchForm('phoneAdbPath', e.target.value), placeholder: 'adb' })),
                 field('本地设备地址 · 留空自动选择唯一在线设备', h('input', { style: inputStyle, value: form.phoneSerial, onChange: e => patchForm('phoneSerial', e.target.value), placeholder: '172.28.0.1:5555' })),
                 field('允许操控的应用包名白名单 · 留空不限', h('input', { style: inputStyle, value: form.phoneAllowedPkgs, onChange: e => patchForm('phoneAllowedPkgs', e.target.value), placeholder: '如 com.tencent.mobileqq, tv.danmaku.bili, com.baidu.tieba' })),
-                field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) }))
+                field('额外禁止操控的应用包名', h('input', { style: inputStyle, value: form.phoneBlockedPkgs, onChange: e => patchForm('phoneBlockedPkgs', e.target.value) })),
+                field('DroidCage App-Jail 仅放行白名单包名（可选）', h('input', { style: inputStyle, value: form.phoneAppJailAllow, onChange: e => patchForm('phoneAppJailAllow', e.target.value), placeholder: '留空仅拦截默认高危支付/银行 App' })),
+                field('DroidCage App-Jail 额外禁入黑名单包名', h('input', { style: inputStyle, value: form.phoneAppJailDeny, onChange: e => patchForm('phoneAppJailDeny', e.target.value), placeholder: '如 com.eg.android.AlipayGphone' }))
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 } },
                 h('button', { style: btnStyle(false), disabled: saving, onClick: runPhoneProbe }, '探测本地 ADB 连接'),
@@ -6677,7 +6969,26 @@ window.__ModuleLoader__.load({
                   '立即压缩会尽量精简上下文，仅保留最后一条与摘要；日常按阈值自动压缩即可。'
                 )
               );
-            })
+            }),
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('strong', null, `🌳 Lossless-Claw 无损 DAG 归档节点 (${dagNodes.length})`),
+                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('input', { style: { ...inputStyle, width: 160 }, placeholder: '按关键词反查原话...', value: dagQuery, onChange: e => setDagQuery(e.target.value) }),
+                  h('button', { style: btnStyle(false), disabled: saving, onClick: () => loadDagNodes(dagQuery) }, '检索归档')
+                )
+              ),
+              !dagNodes.length
+                ? h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无命中归档节点（触发上下文压缩后，旧对话会无损写入不可变 DAG，模型可随时用 memory_grep / memory_expand 钻取原文）。')
+                : dagNodes.map(n => h('div', { key: n.nodeId || n.id, style: { padding: '8px 10px', marginBottom: 6, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+                    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 } },
+                      badge(n.nodeId || n.id, theme.accent),
+                      badge(`L${n.level ?? 0}`, theme.sub),
+                      n.sessionId && h('span', { style: { fontFamily: 'monospace', fontSize: 11, color: theme.sub } }, n.sessionId)
+                    ),
+                    h('div', { style: { color: theme.text, lineHeight: 1.5 } }, n.summary || n.l0Summary || n.snippet || '')
+                  ))
+            )
           )
         );
       };
@@ -6945,6 +7256,136 @@ window.__ModuleLoader__.load({
                 h('button', { style: btnStyle(false), onClick: () => jumpTo('devices', 'phone') }, '手机 VLM →')
               )
             )
+          ),
+          // ☁️ Phase 2 & 3：统一云端 API 配置中心（Embedding / 情感 TTS / 视觉 VLM / 后台总结）
+          (() => {
+            const resolved = data?.cloud_resolved || {};
+            const svcCard = (title, desc, resolvedInfo, enabledKey, providerKey, providerOpts, urlKey, keyKey, modelKey, voiceKey = null, placeholders = {}) => {
+              const isCloud = resolvedInfo?.mode === 'cloud';
+              return h('div', { style: { padding: 12, borderRadius: 12, background: theme.bg, border: '1px solid ' + theme.border } },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 } },
+                  h('strong', { style: { fontSize: 13 } }, title),
+                  badge(isCloud ? `☁️ 云端生效 (${resolvedInfo.provider || resolvedInfo.model})` : `🖥️ 本机兜底 (${resolvedInfo?.model || 'local'})`, isCloud ? theme.ok : theme.sub)
+                ),
+                h('div', { style: { fontSize: 11.5, color: theme.sub, marginBottom: 8 } }, desc),
+                checkRow('启用云端 API（关闭或留空自动回退本机）', enabledKey),
+                h('div', { style: gridCols(isMobile ? '1fr' : '1fr 1fr') },
+                  field('Provider 类型', h('select', { style: inputStyle, value: form[providerKey], onChange: e => patchForm(providerKey, e.target.value) },
+                    ...providerOpts.map(([v, l]) => h('option', { key: v, value: v }, l))
+                  )),
+                  field('Model 模型名', h('input', { style: inputStyle, value: form[modelKey], onChange: e => patchForm(modelKey, e.target.value), placeholder: placeholders.model || '例如 text-embedding-3-small' })),
+                  field('API Base URL', h('input', { style: inputStyle, value: form[urlKey], onChange: e => patchForm(urlKey, e.target.value), placeholder: placeholders.url || 'https://api.example.com/v1' })),
+                  field('API Key（*** 表示已加密留存）', h('input', { style: inputStyle, type: 'password', value: form[keyKey], onChange: e => patchForm(keyKey, e.target.value), placeholder: 'sk-...' })),
+                  voiceKey && field('音色 Voice / Reference ID', h('input', { style: inputStyle, value: form[voiceKey], onChange: e => patchForm(voiceKey, e.target.value), placeholder: placeholders.voice || '音色 ID 或 reference_id' }))
+                )
+              );
+            };
+            return h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
+                h('div', null,
+                  h('strong', null, '☁️ 统一云端 API 配置中心（Embedding / 情感 TTS / 视觉 VLM / 总结）'),
+                  h('div', { style: { fontSize: 12, color: theme.sub, marginTop: 2 } }, '填好并开启后立即优先生效；关闭或未填 Key 自动无缝回退本机服务。修改后点击底部「保存设置」即热生效！')
+                ),
+                h('button', { style: btnStyle(true), disabled: saving, onClick: saveSettings }, '💾 保存全部 API 配置')
+              ),
+              h('div', { style: { ...gridCols(isMobile ? '1fr' : '1fr 1fr'), gap: 12 } },
+                svcCard(
+                  '🎙️ 云端多 Provider 情感 TTS',
+                  '支持 IndexTTS 2.5（8维解耦情感）、Fish-Speech S2、CosyVoice 3、Qwen3-TTS；失败自动回退 Breeze / 本机 GPT-SoVITS',
+                  resolved.tts, 'cloudTtsEnabled', 'cloudTtsProvider',
+                  [
+                    ['indextts', 'IndexTTS 2.5（8 维情感向量）'],
+                    ['fish_speech', 'Fish-Speech S2（行内副语言）'],
+                    ['cosyvoice3', 'CosyVoice 3（方言/指令）'],
+                    ['qwen3_tts', 'Qwen3-TTS（极速流式）'],
+                    ['openai_compat', 'OpenAI 兼容 /audio/speech'],
+                  ],
+                  'cloudTtsBaseUrl', 'cloudTtsApiKey', 'cloudTtsModel', 'cloudTtsVoice',
+                  { url: 'https://api.fish.audio/v1 或自建地址', model: 'indextts-2.5 / speech-2 / cosyvoice-v3', voice: 'voice_id / reference_id' }
+                ),
+                svcCard(
+                  '👁️ 云端视觉 VLM（识图 + 手机虚拟屏）',
+                  '同时覆盖入站图片预打标（MediaSense）与手机虚拟屏子 Agent；回退本机 wb-proxy :3020',
+                  resolved.vision, 'cloudVisEnabled', 'cloudVisProvider',
+                  [['openai_compat', 'OpenAI 兼容 Vision']],
+                  'cloudVisBaseUrl', 'cloudVisApiKey', 'cloudVisModel', null,
+                  { url: 'https://api.openai.com/v1', model: 'qwen-vl-max / gemini-2.5-flash / gpt-4o-mini' }
+                ),
+                svcCard(
+                  '🧲 云端向量 Embedding',
+                  '用于五阶段记忆库、自学习引擎与语义检索；回退本机 bge-embed :11435',
+                  resolved.embedding, 'cloudEmbEnabled', 'cloudEmbProvider',
+                  [['openai_compat', 'OpenAI 兼容 Embeddings']],
+                  'cloudEmbBaseUrl', 'cloudEmbApiKey', 'cloudEmbModel', null,
+                  { url: 'https://api.siliconflow.cn/v1', model: 'BAAI/bge-m3' }
+                ),
+                svcCard(
+                  '📝 云端后台总结 LLM',
+                  '用于记忆提炼、夜间 Dreaming 与自学习挖掘；回退本机 summary_api 或宿主模型',
+                  resolved.summary, 'cloudSumEnabled', 'cloudSumProvider',
+                  [['openai_compat', 'OpenAI 兼容 Chat']],
+                  'cloudSumBaseUrl', 'cloudSumApiKey', 'cloudSumModel', null,
+                  { url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }
+                )
+              )
+            );
+          })(),
+          // 🧠 Phase 2：语义复杂度分级路由 & 预算降级 + ⚡ Laya System-1 门控
+          h('div', { style: gridCols(isMobile ? '1fr' : '1.4fr 1fr') },
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 } },
+                h('strong', null, '🧠 语义复杂度分级路由 & 每日软预算'),
+                badge(Number(form.brainDailyBudgetCny || 0) > 0 ? `软预算 ¥${form.brainDailyBudgetCny}/日` : '不限预算', Number(form.brainDailyBudgetCny || 0) > 0 ? theme.accent : theme.sub)
+              ),
+              h('div', { style: { fontSize: 12, color: theme.sub, marginBottom: 10 } }, '0ms 按消息复杂度自动分流模型（留空则沿用宿主默认模型）；达到日预算 80% 时自动将 standard 降级至 simple。'),
+              field('每日费用软预算（元，0 表示不限）', h('input', { style: { ...inputStyle, maxWidth: 200 }, type: 'number', min: 0, step: 0.5, value: form.brainDailyBudgetCny, onChange: e => patchForm('brainDailyBudgetCny', e.target.value) })),
+              h('div', { style: gridCols('1fr 1fr') },
+                field('Simple 轻闲聊 · Provider', h('input', { style: inputStyle, value: form.tierSimpleProvider, onChange: e => patchForm('tierSimpleProvider', e.target.value), placeholder: '如 deepseek / openai（留空默认）' })),
+                field('Simple 轻闲聊 · Model', h('input', { style: inputStyle, value: form.tierSimpleModel, onChange: e => patchForm('tierSimpleModel', e.target.value), placeholder: '如 deepseek-chat / flash' })),
+                field('Standard 标准 · Provider', h('input', { style: inputStyle, value: form.tierStandardProvider, onChange: e => patchForm('tierStandardProvider', e.target.value), placeholder: '留空默认' })),
+                field('Standard 标准 · Model', h('input', { style: inputStyle, value: form.tierStandardModel, onChange: e => patchForm('tierStandardModel', e.target.value), placeholder: '留空默认' })),
+                field('Complex 复杂推理 · Provider', h('input', { style: inputStyle, value: form.tierComplexProvider, onChange: e => patchForm('tierComplexProvider', e.target.value), placeholder: '留空默认' })),
+                field('Complex 复杂推理 · Model', h('input', { style: inputStyle, value: form.tierComplexModel, onChange: e => patchForm('tierComplexModel', e.target.value), placeholder: '如 deepseek-reasoner / pro' })),
+                field('Multimodal 多模态 · Provider', h('input', { style: inputStyle, value: form.tierMultimodalProvider, onChange: e => patchForm('tierMultimodalProvider', e.target.value), placeholder: '留空默认' })),
+                field('Multimodal 多模态 · Model', h('input', { style: inputStyle, value: form.tierMultimodalModel, onChange: e => patchForm('tierMultimodalModel', e.target.value), placeholder: '留空默认' }))
+              )
+            ),
+            h('div', { style: cardStyle },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 } },
+                h('strong', null, '⚡ Laya System-1 本地极速门控'),
+                h('button', { style: btnStyle(false), disabled: saving, onClick: loadLayaHealth }, '🔍 探测 :11436')
+              ),
+              checkRow('启用 Laya System-1 门控', 'layaEnabled', '由本地 mmBERT INT8 ONNX 做低延迟群聊 4 路仲裁，服务离线自动 60s 熔断降级'),
+              field('Laya 服务地址', h('input', { style: inputStyle, value: form.layaEndpoint, onChange: e => patchForm('layaEndpoint', e.target.value), placeholder: 'http://127.0.0.1:11436' })),
+              field('CPU 推理超时（ms）', h('input', { style: inputStyle, type: 'number', min: 200, max: 5000, value: form.layaTimeoutMs, onChange: e => patchForm('layaTimeoutMs', e.target.value) })),
+              layaHealth && h('div', { style: { marginTop: 8, padding: '8px 10px', borderRadius: 8, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+                layaHealth.online
+                  ? h('span', { style: { color: theme.ok } }, `🟢 在线 (${layaHealth.latency_ms}ms) · 模型 ${layaHealth.detail?.model || 'laya-multilingual-int8'}`)
+                  : h('span', { style: { color: theme.danger } }, `🔴 离线：${layaHealth.error || '不可达'}`)
+              )
+            )
+          ),
+          // 📊 Phase 2：OTel Span 全链路耗时瀑布流
+          h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', null, `📊 OTel Span 全链路耗时瀑布流 (最近 ${(tele.otel_traces || []).length} 轮)`),
+              h('button', { style: btnStyle(false), disabled: saving, onClick: load }, '刷新链路')
+            ),
+            !(tele.otel_traces || []).length
+              ? h('div', { style: { fontSize: 12, color: theme.sub } }, '暂无 OTel Trace 记录（下一次对话回合结束后将自动落库并展示各阶段毫秒级耗时）。')
+              : (tele.otel_traces || []).slice(0, 8).map(tr => h('div', { key: tr.traceId, style: { padding: '8px 10px', marginBottom: 8, borderRadius: 9, background: theme.bg, border: '1px solid ' + theme.border, fontSize: 12 } },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 } },
+                    h('span', null, h('strong', null, tr.rootName || 'turn'), ' ', h('span', { style: { fontFamily: 'monospace', fontSize: 11, color: theme.sub } }, tr.traceId)),
+                    h('div', { style: { display: 'flex', gap: 6 } },
+                      badge(`${tr.totalDurationMs || 0} ms`, theme.accent),
+                      badge(tr.status === 'error' ? 'ERROR' : 'OK', tr.status === 'error' ? theme.danger : theme.ok)
+                    )
+                  ),
+                  ...(tr.spans || []).map(sp => h('div', { key: sp.spanId, style: { display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: theme.sub, padding: '2px 0 2px 10px', borderLeft: '2px solid ' + theme.border } },
+                    h('span', null, `${sp.name}${sp.attrs?.model ? ` (${sp.attrs.model})` : ''}${sp.attrs?.ttftMs ? ` · TTFT ${sp.attrs.ttftMs}ms` : ''}`),
+                    h('span', { style: { fontFamily: 'monospace' } }, `${sp.durationMs || 0}ms`)
+                  ))
+                ))
           ),
           h('div', { style: cardStyle },
             h('strong', null, '最近模型回合诊断'),

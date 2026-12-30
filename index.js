@@ -26,11 +26,12 @@ import { ProfileManager } from './lib/profile-manager.mjs'
 import { createBridgeMultiplexer } from './lib/bridge-mux.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
-import { createHostJsonSummarizer } from './lib/host-model-router.mjs'
+import { createHostJsonSummarizer, resolveCloudServiceConfig } from './lib/host-model-router.mjs'
 import { createPeopleAligner } from './lib/people-align.mjs'
 import { createRelayEngine, createExplorationEngine, createGrowthTracker, createBookshelfEngine } from './lib/companion-life-plus.mjs'
 import { createStickerBatchAnnotator } from './lib/media-docs-plus.mjs'
 import { createAntiBrainwashGate, createHabitNotebook } from './lib/soul-habits-plus.mjs'
+import { FailoverTransportManager, createMilkyHttpAdapter } from './lib/transport-adapter.mjs'
 
 export const name = 'dafeiyu-companion'
 export const inject = ['systemPrompt', 'tools', 'agents', 'sessions', 'agentDefaultModel', 'sessionPersistence', 'attachments', 'llm']
@@ -39,7 +40,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
   const dataDir = profileHost.profileManager.resolveDataDir(profile)
   const profileId = profile.id
   const canHandleScene = scene => profileHost.profileManager.getOwnerProfileId(scene) === profileId
-  const { onebot, wechat, vdisplayManager, channelHub } = sharedTransports
+  const { onebot, wechat, vdisplayManager, channelHub, transportManager, syncStandbyTransport } = sharedTransports
 
   const store = new DafeiyuStore(dataDir, { rootDataDir, profileId })
   let bridge = null
@@ -162,14 +163,28 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     },
   })
 
-  // 独立五阶段记忆引擎（按角色卡独立 memory-engine.sqlite）
+  // 独立五阶段记忆引擎（按角色卡独立 memory-engine.sqlite；支持 cloud_apis 统一云端配置并自动回退本机）
   const initSettings = store.getSettings()
-  const embBase = String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:11435/v1').replace(/\/+$/, '')
-  const embKey = String(initSettings.stickers?.embedding_api_key || 'local-bge')
-  const embModel = String(initSettings.stickers?.embedding_model || 'bge-base-zh-v1.5')
-  const sumBase = String(initSettings.memory?.summary_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
-  const sumKey = String(initSettings.memory?.summary_api_key || 'workbuddy-local')
-  const sumModel = String(initSettings.memory?.summary_model || 'hy4flash')
+  const resolvedEmb = resolveCloudServiceConfig('embedding', initSettings)
+  const resolvedSum = resolveCloudServiceConfig('summary', initSettings)
+  const embBase = (resolvedEmb.mode === 'cloud' && resolvedEmb.baseUrl)
+    ? resolvedEmb.baseUrl
+    : String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:11435/v1').replace(/\/+$/, '')
+  const embKey = (resolvedEmb.mode === 'cloud' && resolvedEmb.baseUrl)
+    ? resolvedEmb.apiKey
+    : String(initSettings.stickers?.embedding_api_key || 'local-bge')
+  const embModel = (resolvedEmb.mode === 'cloud' && resolvedEmb.model)
+    ? resolvedEmb.model
+    : String(initSettings.stickers?.embedding_model || 'bge-base-zh-v1.5')
+  const sumBase = (resolvedSum.mode === 'cloud' && resolvedSum.baseUrl)
+    ? resolvedSum.baseUrl
+    : String(initSettings.memory?.summary_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
+  const sumKey = (resolvedSum.mode === 'cloud' && resolvedSum.baseUrl)
+    ? resolvedSum.apiKey
+    : String(initSettings.memory?.summary_api_key || 'workbuddy-local')
+  const sumModel = (resolvedSum.mode === 'cloud' && resolvedSum.model)
+    ? resolvedSum.model
+    : String(initSettings.memory?.summary_model || 'hy4flash')
   const hostMemorySummarizer = createHostJsonSummarizer({
     role: 'memory_summary',
     getBridge: () => bridge,
@@ -410,6 +425,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController,
     phoneSubAgent, vdisplayManager, peopleAligner, relayEngine, exploration,
     growthTracker, bookshelf, antiBrainwashGate, habitNotebook, stickerAnnotator,
+    transportManager, syncStandbyTransport,
     onebot, wechat, proactive, bridge, profileHost,
   })
 
@@ -483,10 +499,27 @@ export async function apply(ctx, config = {}) {
     getConfig: () => getTransportSettings('qq_private').onebot || {},
     logger,
   })
+  onebot.name = 'onebot-primary'
+  onebot.protocol = 'onebot11'
+  const transportManager = new FailoverTransportManager({ adapters: [onebot], logger })
+  const syncStandbyTransport = (settingsOverride = null) => {
+    const s = settingsOverride || getTransportSettings('qq_private')
+    const tc = s?.transport || {}
+    transportManager.adapters = [onebot]
+    if (tc.failover_enabled && tc.milky_enabled && String(tc.milky_base_url || '').trim()) {
+      const milky = createMilkyHttpAdapter({
+        name: 'milky-standby',
+        baseUrl: String(tc.milky_base_url || '').trim(),
+        accessToken: String(tc.milky_access_token || '').trim(),
+      })
+      transportManager.register(milky)
+    }
+    return transportManager.status()
+  }
   const vdisplayManager = new VirtualDisplayManager({ store: transportStoreProxy, logger })
   const wechat = new WeChatVDisplayChannel({ store: transportStoreProxy, vdisplayManager, logger })
   const channelHub = new ChannelHub({ qq: onebot, wechat })
-  const sharedTransports = { onebot, wechat, vdisplayManager, channelHub }
+  const sharedTransports = { onebot, wechat, vdisplayManager, channelHub, transportManager, syncStandbyTransport }
 
   async function reconcileRuntimes() {
     const needed = new Set(profileManager.getRequiredProfileIds())
@@ -596,6 +629,7 @@ export async function apply(ctx, config = {}) {
   }
 
   await reconcileRuntimes()
+  syncStandbyTransport()
   onebot.start()
   wechat.start()
   const gateway = installDynamicAdminGateway(ctx, { getRuntime: () => getActiveRuntime() })
