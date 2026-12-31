@@ -1,10 +1,10 @@
 {
   "name": "dsh-dafeiyu-companion",
   "displayName": "大肥鱼陪伴",
-  "version": "0.5.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "大肥鱼陪伴：独立接管 QQ 私聊的拟人化生活状态、日程、主动联系与环境感知插件",
+  "description": "大肥鱼陪伴 v1.0：面向 DSH 的多角色卡拟人陪伴插件，集成 QQ/微信虚拟屏/贴吧/B站多渠道、五阶段长期记忆与图谱、自学习 v2、酒馆人格与人设实验室、具身手机沙箱、AGI 认知路由及全新暖调 Bento WebUI",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
@@ -42,14 +42,30 @@
     "react": "*"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/cordis": { "optional": true },
-    "@deepseek-ai/dsh-agent": { "optional": true },
-    "@deepseek-ai/dsh-llm": { "optional": true },
-    "@deepseek-ai/dsh-session": { "optional": true },
-    "@deepseek-ai/dsh-tools": { "optional": true },
-    "react": { "optional": true }
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-agent": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs tests/bilibili.test.mjs tests/group-angelheart.test.mjs tests/learning-engine.full.test.mjs tests/life-semantic.test.mjs tests/phase0-bugfixes.test.mjs tests/phase1-agi-kernel.test.mjs tests/phase2-agi-evolution.test.mjs tests/phase3-complete-agi.test.mjs tests/phone-subagent.test.mjs tests/profile-manager.test.mjs tests/qq-card-file.test.mjs tests/surfcore-upgrades.test.mjs tests/tavern-persona.test.mjs tests/wechat-channel.test.mjs && node tests/memory-engine.full.test.mjs"
+    "build:webui": "node scripts/build-webui.mjs",
+    "test": "node --test test/*.test.mjs tests/audit-fixes.test.mjs tests/bilibili.test.mjs tests/group-angelheart.test.mjs tests/learning-engine.full.test.mjs tests/life-semantic.test.mjs tests/phase0-bugfixes.test.mjs tests/phase1-agi-kernel.test.mjs tests/phase2-agi-evolution.test.mjs tests/phase3-complete-agi.test.mjs tests/phone-subagent.test.mjs tests/profile-manager.test.mjs tests/qq-card-file.test.mjs tests/surfcore-upgrades.test.mjs tests/tavern-persona.test.mjs tests/wechat-channel.test.mjs tests/webui-rebuild.test.mjs && node tests/memory-engine.full.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

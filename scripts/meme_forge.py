@@ -12,8 +12,9 @@
 import json
 import os
 import sys
-import textwrap
-from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 FONT_SANS_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 FONT_SERIF_BOLD = "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc"
@@ -111,7 +112,8 @@ def make_quote_card(text: str, author: str = "某位群友", image_path: str = "
     text_left = 54
     if image_path and os.path.exists(image_path):
         try:
-            av = Image.open(image_path).convert("RGB")
+            with Image.open(image_path) as raw_av:
+                av = raw_av.convert("RGB")
             av = ImageOps.fit(av, (240, H))
             av = ImageOps.grayscale(av).convert("RGB")
             # 右侧渐变过渡
@@ -142,7 +144,11 @@ def make_quote_card(text: str, author: str = "某位群友", image_path: str = "
 
 def make_stamp(text: str, stamp_text: str = "典", image_path: str = "", out_path: str = ""):
     if image_path and os.path.exists(image_path):
-        base = Image.open(image_path).convert("RGBA")
+        with Image.open(image_path) as raw_img:
+            base = raw_img.convert("RGBA")
+        if base.width < 260 or base.height < 260:
+            scale = max(260 / max(1, base.width), 260 / max(1, base.height))
+            base = base.resize((int(base.width * scale), int(base.height * scale)), Image.Resampling.LANCZOS)
         base.thumbnail((680, 680))
         W, H = base.size
     else:
@@ -183,13 +189,16 @@ def make_caption_top(text: str, image_path: str = "", out_path: str = ""):
     if not image_path or not os.path.exists(image_path):
         make_hold_sign(text, out_path)
         return
-    src = Image.open(image_path).convert("RGB")
+    with Image.open(image_path) as raw_src:
+        src = raw_src.convert("RGB")
     if src.width < 420:
-        ratio = 420 / src.width
-        src = src.resize((420, int(src.height * ratio)), Image.Resampling.LANCZOS)
+        ratio = 420 / max(1, src.width)
+        src = src.resize((420, min(2400, max(1, int(src.height * ratio)))), Image.Resampling.LANCZOS)
     elif src.width > 720:
         ratio = 720 / src.width
-        src = src.resize((720, int(src.height * ratio)), Image.Resampling.LANCZOS)
+        src = src.resize((720, min(2400, max(1, int(src.height * ratio)))), Image.Resampling.LANCZOS)
+    elif src.height > 2400:
+        src = src.resize((src.width, 2400), Image.Resampling.LANCZOS)
     W = src.width
     tmp_draw = ImageDraw.Draw(src)
     size = max(28, min(44, W // 14))
@@ -237,7 +246,9 @@ def main():
     out_path = str(payload.get("out_path") or "").strip()
     if not out_path:
         raise ValueError("missing out_path")
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    out_dir = os.path.dirname(out_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     if tpl == "luxun":
         make_luxun(text, str(payload.get("author") or "鲁迅"), out_path)
     elif tpl == "quote_card":

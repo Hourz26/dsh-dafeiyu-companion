@@ -63,11 +63,13 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function createGraphRenderer(canvas, graphData) {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas?.getContext?.('2d');
+  if (!ctx) return { setMode() {}, destroy() {} };
   const dpr = window.devicePixelRatio || 1;
   let width = canvas.clientWidth || 560;
   let height = canvas.clientHeight || 320;
@@ -160,22 +162,26 @@ function createGraphRenderer(canvas, graphData) {
     }
   }
 
-  canvas.addEventListener('pointerdown', (e) => {
+  const onDown = (e) => {
     dragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
-  });
-  window.addEventListener('pointerup', () => {
+  };
+  const onUp = () => {
     dragging = false;
-  });
-  canvas.addEventListener('pointermove', (e) => {
+  };
+  const onMove = (e) => {
     if (!dragging || mode !== '3d') return;
     rotY += (e.clientX - lastX) * 0.01;
     rotX += (e.clientY - lastY) * 0.01;
     lastX = e.clientX;
     lastY = e.clientY;
     draw();
-  });
+  };
+
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointermove', onMove);
 
   draw();
 
@@ -184,10 +190,15 @@ function createGraphRenderer(canvas, graphData) {
       mode = nextMode === '3d' ? '3d' : '2d';
       draw();
     },
+    destroy() {
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointermove', onMove);
+    },
   };
 }
 
-export function mountMemoryWorkbench(container, { apiBase = '/api/memory', personaId = 'default' } = {}) {
+export function mountMemoryWorkbench(container, { apiBase = '/api/memory', personaId = 'default', profileId = '' } = {}) {
   injectStyles();
 
   const state = {
@@ -201,15 +212,37 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
     recallResult: null,
     traces: [],
     grants: [],
+    error: '',
   };
+  let activeGraphRenderer = null;
+  let disposed = false;
+
+  function cleanupGraph() {
+    if (activeGraphRenderer) {
+      try { activeGraphRenderer.destroy(); } catch {}
+      activeGraphRenderer = null;
+    }
+  }
 
   async function api(path, options = {}) {
+    const baseHeaders = { 'Content-Type': 'application/json' };
+    if (profileId) baseHeaders['X-Dafeiyu-Profile'] = profileId;
     const res = await fetch(`${apiBase}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
       ...options,
+      headers: { ...baseHeaders, ...(options.headers || {}) },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
+  }
+
+  async function runSafe(fn) {
+    try {
+      state.error = '';
+      await fn();
+    } catch (err) {
+      state.error = String(err?.message || err || '请求失败');
+      if (!disposed) await render();
+    }
   }
 
   async function refreshBase() {
@@ -233,20 +266,23 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
   }
 
   async function render() {
+    if (disposed) return;
+    cleanupGraph();
     const h = state.health || {};
     const c = state.config || {};
 
     container.innerHTML = `
       <div class="dfy-mem-root">
+        ${state.error ? `<div class="dfy-mem-glass" style="border-color:rgba(255,99,99,0.5);color:#ff9b9b;font-size:12px;">操作失败：${escapeHtml(state.error)}</div>` : ''}
         <div class="dfy-mem-glass">
           <div class="dfy-mem-row">
             <div>
               <strong>长期记忆引擎</strong>
               <div class="dfy-mem-meta">
-                <span>核心钉选 ${h.pinnedMemories ?? 0}</span>
-                <span>动态记忆 ${h.activeMemories ?? 0}</span>
-                <span>待总结 ${h.pendingTurns ?? 0}</span>
-                <span>图谱节点 ${h.entityCount ?? 0}</span>
+                <span>核心钉选 ${Number(h.pinnedMemories ?? 0)}</span>
+                <span>动态记忆 ${Number(h.activeMemories ?? 0)}</span>
+                <span>待总结 ${Number(h.pendingTurns ?? 0)}</span>
+                <span>图谱节点 ${Number(h.entityCount ?? 0)}</span>
               </div>
             </div>
             <div class="dfy-mem-row">
@@ -288,38 +324,40 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
       </div>
     `;
 
-    container.querySelector('[data-action="scope"]')?.addEventListener('change', async (e) => {
+    container.querySelector('[data-action="scope"]')?.addEventListener('change', (e) => runSafe(async () => {
       await api('/config', { method: 'PUT', body: JSON.stringify({ scopeMode: e.target.value }) });
       await refreshBase();
-    });
-    container.querySelector('[data-action="freq"]')?.addEventListener('change', async (e) => {
+      await render();
+    }));
+    container.querySelector('[data-action="freq"]')?.addEventListener('change', (e) => runSafe(async () => {
       await api('/config', { method: 'PUT', body: JSON.stringify({ summaryFrequency: e.target.value }) });
       await refreshBase();
-    });
-    container.querySelector('[data-action="toggle-workbench"]')?.addEventListener('click', async () => {
+      await render();
+    }));
+    container.querySelector('[data-action="toggle-workbench"]')?.addEventListener('click', () => runSafe(async () => {
       state.expanded = !state.expanded;
       await refreshTab();
       await render();
-    });
+    }));
     container.querySelectorAll('[data-tab]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => runSafe(async () => {
         state.activeTab = btn.dataset.tab;
         await refreshTab();
         await render();
-      });
+      }));
     });
-    container.querySelector('[data-action="summarize-now"]')?.addEventListener('click', async () => {
+    container.querySelector('[data-action="summarize-now"]')?.addEventListener('click', () => runSafe(async () => {
       await api('/summarize', { method: 'POST', body: JSON.stringify({ personaId }) });
       await refreshBase();
       await refreshTab();
       await render();
-    });
-    container.querySelector('[data-action="run-maintenance"]')?.addEventListener('click', async () => {
+    }));
+    container.querySelector('[data-action="run-maintenance"]')?.addEventListener('click', () => runSafe(async () => {
       await api('/maintenance', { method: 'POST', body: JSON.stringify({}) });
       await refreshBase();
       await refreshTab();
       await render();
-    });
+    }));
 
     if (state.expanded) {
       await renderTabBody(container.querySelector('[data-role="tab-body"]'));
@@ -327,7 +365,7 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
   }
 
   async function renderTabBody(bodyEl) {
-    if (!bodyEl) return;
+    if (!bodyEl || disposed) return;
 
     if (state.activeTab === 'items') {
       bodyEl.innerHTML = `
@@ -351,17 +389,17 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
               <div>${escapeHtml(m.content)}</div>
               <div class="dfy-mem-row">
                 <div class="dfy-mem-meta">
-                  <span>${m.layer === 'pinned' ? '核心钉选' : m.memoryType}</span>
-                  <span>权重 ${m.strength}</span>
-                  <span>命中 ${m.accessCount} 次</span>
+                  <span>${m.layer === 'pinned' ? '核心钉选' : escapeHtml(m.memoryType || 'dynamic')}</span>
+                  <span>权重 ${escapeHtml(m.strength ?? 0)}</span>
+                  <span>命中 ${Number(m.accessCount ?? 0)} 次</span>
                 </div>
                 <div class="dfy-mem-row">
                   ${
                     m.layer === 'dynamic'
-                      ? `<button class="dfy-mem-btn" data-lock="${m.id}" data-locked="${m.isLocked ? '1' : '0'}">${m.isLocked ? '取消锁定' : '锁定永不衰减'}</button>`
+                      ? `<button class="dfy-mem-btn" data-lock="${escapeHtml(m.id)}" data-locked="${m.isLocked ? '1' : '0'}">${m.isLocked ? '取消锁定' : '锁定永不衰减'}</button>`
                       : ''
                   }
-                  <button class="dfy-mem-btn" data-del="${m.id}">删除</button>
+                  <button class="dfy-mem-btn" data-del="${escapeHtml(m.id)}">删除</button>
                 </div>
               </div>
             </div>`
@@ -370,12 +408,12 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         </div>
       `;
 
-      bodyEl.querySelector('[data-action="search"]')?.addEventListener('click', async () => {
+      bodyEl.querySelector('[data-action="search"]')?.addEventListener('click', () => runSafe(async () => {
         state.keyword = bodyEl.querySelector('[data-role="search"]').value.trim();
         await refreshTab();
         await render();
-      });
-      bodyEl.querySelector('[data-action="add-item"]')?.addEventListener('click', async () => {
+      }));
+      bodyEl.querySelector('[data-action="add-item"]')?.addEventListener('click', () => runSafe(async () => {
         const content = bodyEl.querySelector('[data-role="new-content"]').value.trim();
         const layer = bodyEl.querySelector('[data-role="new-layer"]').value;
         if (!content) return;
@@ -386,9 +424,9 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         await refreshBase();
         await refreshTab();
         await render();
-      });
+      }));
       bodyEl.querySelectorAll('[data-lock]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', () => runSafe(async () => {
           const item = state.items.find((x) => x.id === btn.dataset.lock);
           if (!item) return;
           await api('/items', {
@@ -397,15 +435,15 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
           });
           await refreshTab();
           await render();
-        });
+        }));
       });
       bodyEl.querySelectorAll('[data-del]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', () => runSafe(async () => {
           await api(`/items/${encodeURIComponent(btn.dataset.del)}`, { method: 'DELETE' });
           await refreshBase();
           await refreshTab();
           await render();
-        });
+        }));
       });
       return;
     }
@@ -420,17 +458,17 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         ${
           r
             ? `<div class="dfy-mem-list">
-                <div class="dfy-mem-meta">耗时 ${r.latencyMs}ms · 钉选 ${r.pinned.length} 条 · 动态命中 ${r.recalled.length} 条</div>
-                ${r.recalled
+                <div class="dfy-mem-meta">耗时 ${Number(r.latencyMs ?? 0)}ms · 钉选 ${(r.pinned || []).length} 条 · 动态命中 ${(r.recalled || []).length} 条</div>
+                ${(r.recalled || [])
                   .map(
                     (m) => `
                   <div class="dfy-mem-card">
                     <div>${escapeHtml(m.content)}</div>
                     <div class="dfy-mem-meta">
-                      <span>总分 ${m.scores?.final ?? 0}</span>
-                      <span>语义 ${m.scores?.semantic ?? 0}</span>
-                      <span>权重 ${m.scores?.strength ?? 0}</span>
-                      <span>图谱加权 ${m.scores?.graphBoost ?? 0}</span>
+                      <span>总分 ${escapeHtml(m.scores?.final ?? 0)}</span>
+                      <span>语义 ${escapeHtml(m.scores?.semantic ?? 0)}</span>
+                      <span>权重 ${escapeHtml(m.scores?.strength ?? 0)}</span>
+                      <span>图谱加权 ${escapeHtml(m.scores?.graphBoost ?? 0)}</span>
                     </div>
                   </div>`
                   )
@@ -439,7 +477,7 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
             : '<div class="dfy-mem-meta">输入测试问句查看语义召回与打分明细</div>'
         }
       `;
-      bodyEl.querySelector('[data-action="run-recall"]')?.addEventListener('click', async () => {
+      bodyEl.querySelector('[data-action="run-recall"]')?.addEventListener('click', () => runSafe(async () => {
         const query = bodyEl.querySelector('[data-role="recall-query"]').value.trim();
         if (!query) return;
         state.recallResult = await api('/recall-test', {
@@ -447,7 +485,7 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
           body: JSON.stringify({ personaId, query }),
         });
         await render();
-      });
+      }));
       return;
     }
 
@@ -462,8 +500,18 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         </div>
         <canvas class="dfy-mem-canvas" data-role="graph-canvas"></canvas>
       `;
-      const graphData = await api(`/graph?personaId=${encodeURIComponent(personaId)}`);
-      const renderer = createGraphRenderer(bodyEl.querySelector('[data-role="graph-canvas"]'), graphData);
+      let graphData = { nodes: [], edges: [] };
+      try {
+        graphData = await api(`/graph?personaId=${encodeURIComponent(personaId)}`);
+      } catch (err) {
+        state.error = String(err?.message || err);
+        return;
+      }
+      if (disposed || state.activeTab !== 'graph') return;
+      cleanupGraph();
+      const canvas = bodyEl.querySelector('[data-role="graph-canvas"]');
+      const renderer = createGraphRenderer(canvas, graphData);
+      activeGraphRenderer = renderer;
       renderer.setMode(state.graphMode);
       bodyEl.querySelectorAll('[data-gmode]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -488,9 +536,9 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
             <div class="dfy-mem-card">
               <div>${escapeHtml(t.query)}</div>
               <div class="dfy-mem-meta">
-                <span>${t.mode}</span>
-                <span>注入 ${t.injectedIds.length} 条</span>
-                <span>${t.skippedReason ? `跳过: ${t.skippedReason}` : `${t.latencyMs}ms`}</span>
+                <span>${escapeHtml(t.mode || '')}</span>
+                <span>注入 ${(t.injectedIds || []).length} 条</span>
+                <span>${t.skippedReason ? `跳过: ${escapeHtml(t.skippedReason)}` : `${Number(t.latencyMs ?? 0)}ms`}</span>
               </div>
             </div>`
             )
@@ -498,7 +546,7 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         </div>
         <div class="dfy-mem-meta">已签发只读授权：${state.grants.filter((g) => !g.revoked).length} 个</div>
       `;
-      bodyEl.querySelector('[data-action="create-grant"]')?.addEventListener('click', async () => {
+      bodyEl.querySelector('[data-action="create-grant"]')?.addEventListener('click', () => runSafe(async () => {
         const res = await api('/grants', {
           method: 'POST',
           body: JSON.stringify({ grantee: 'dsh-plugin', allowedPersonas: [personaId] }),
@@ -506,10 +554,16 @@ export function mountMemoryWorkbench(container, { apiBase = '/api/memory', perso
         window.prompt('请复制只读凭证（仅显示一次）：', res.token);
         await refreshTab();
         await render();
-      });
+      }));
     }
   }
 
-  refreshBase().then(render);
-  return { refresh: async () => { await refreshBase(); await refreshTab(); await render(); } };
+  runSafe(async () => {
+    await refreshBase();
+    await render();
+  });
+  return {
+    refresh: () => runSafe(async () => { await refreshBase(); await refreshTab(); await render(); }),
+    destroy: () => { disposed = true; cleanupGraph(); container.innerHTML = ''; },
+  };
 }

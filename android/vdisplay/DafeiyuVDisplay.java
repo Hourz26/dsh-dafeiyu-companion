@@ -71,6 +71,7 @@ public class DafeiyuVDisplay {
       | FLAG_TRUSTED;
 
   private final Object frameLock = new Object();
+  private final Object readerLock = new Object();
   private VirtualDisplay virtualDisplay;
   private ImageReader imageReader;
   private HandlerThread imageThread;
@@ -315,30 +316,45 @@ public class DafeiyuVDisplay {
 
   private void drainLatestImage(ImageReader reader) {
     Image img = null;
-    try {
-      img = reader.acquireLatestImage();
-      if (img == null) return;
-      Image.Plane[] planes = img.getPlanes();
-      if (planes == null || planes.length == 0) return;
-      ByteBuffer buf = planes[0].getBuffer();
-      int pixelStride = planes[0].getPixelStride();
-      int rowStride = planes[0].getRowStride();
-      int rowPadding = rowStride - pixelStride * width;
-      int paddedW = width + (pixelStride > 0 ? rowPadding / pixelStride : 0);
-      Bitmap raw = Bitmap.createBitmap(paddedW, height, Bitmap.Config.ARGB_8888);
-      raw.copyPixelsFromBuffer(buf);
-      Bitmap cropped = (paddedW == width) ? raw : Bitmap.createBitmap(raw, 0, 0, width, height);
-      if (cropped != raw) raw.recycle();
-      synchronized (frameLock) {
-        if (latestBitmap != null) latestBitmap.recycle();
-        latestBitmap = cropped;
-        frameCount++;
-        frameLock.notifyAll();
-      }
-    } catch (Throwable ignored) {
-    } finally {
-      if (img != null) {
-        try { img.close(); } catch (Throwable ignored) {}
+    Bitmap raw = null;
+    Bitmap cropped = null;
+    synchronized (readerLock) {
+      if (reader == null || reader != imageReader) return;
+      try {
+        img = reader.acquireLatestImage();
+        if (img == null) return;
+        Image.Plane[] planes = img.getPlanes();
+        if (planes == null || planes.length == 0) return;
+        ByteBuffer buf = planes[0].getBuffer();
+        int pixelStride = planes[0].getPixelStride();
+        int rowStride = planes[0].getRowStride();
+        int rowPadding = rowStride - pixelStride * width;
+        int paddedW = width + (pixelStride > 0 ? rowPadding / pixelStride : 0);
+        raw = Bitmap.createBitmap(paddedW, height, Bitmap.Config.ARGB_8888);
+        raw.copyPixelsFromBuffer(buf);
+        cropped = (paddedW == width) ? raw : Bitmap.createBitmap(raw, 0, 0, width, height);
+        if (cropped != raw) {
+          raw.recycle();
+          raw = null;
+        }
+        synchronized (frameLock) {
+          if (latestBitmap != null) latestBitmap.recycle();
+          latestBitmap = cropped;
+          cropped = null;
+          frameCount++;
+          frameLock.notifyAll();
+        }
+      } catch (Throwable ignored) {
+      } finally {
+        if (cropped != null) {
+          try { cropped.recycle(); } catch (Throwable ignored) {}
+        }
+        if (raw != null) {
+          try { raw.recycle(); } catch (Throwable ignored) {}
+        }
+        if (img != null) {
+          try { img.close(); } catch (Throwable ignored) {}
+        }
       }
     }
   }
@@ -387,6 +403,8 @@ public class DafeiyuVDisplay {
 
   private boolean applyPhysicalScreenOff() {
     if (physicalDisplayToken == null || setDisplayPowerModeMethod == null) return false;
+    // 若用户在后台运行期间主动点亮并解锁了物理主屏，不再强行黑屏干扰用户
+    if (!startedWhileScreenOff) return false;
     try {
       setDisplayPowerModeMethod.invoke(null, physicalDisplayToken, 0); // POWER_MODE_OFF
       return true;
@@ -397,6 +415,11 @@ public class DafeiyuVDisplay {
 
   private void putDeviceBackToSleepIfNeeded() {
     if (!startedWhileScreenOff || powerService == null) return;
+    // 若物理主屏此时已经处于用户交互唤醒态且不再要求息屏，不强制熄屏
+    if (!keepPhysicalOff) {
+      startedWhileScreenOff = false;
+      return;
+    }
     try {
       Method m = powerService.getClass().getMethod("goToSleep", long.class, int.class, int.class);
       m.invoke(powerService, SystemClock.uptimeMillis(), 0, 0);
@@ -426,23 +449,26 @@ public class DafeiyuVDisplay {
     String imgB64 = "";
     boolean nonBlack = false;
     if (snap != null) {
-      // 抽样检查是否非全黑帧
-      int stepX = Math.max(1, snap.getWidth() / 16);
-      int stepY = Math.max(1, snap.getHeight() / 16);
-      outer:
-      for (int y = stepY; y < snap.getHeight(); y += stepY) {
-        for (int x = stepX; x < snap.getWidth(); x += stepX) {
-          int px = snap.getPixel(x, y);
-          if (((px >> 16) & 0xFF) > 4 || ((px >> 8) & 0xFF) > 4 || (px & 0xFF) > 4) {
-            nonBlack = true;
-            break outer;
+      try {
+        // 抽样检查是否非全黑帧
+        int stepX = Math.max(1, snap.getWidth() / 16);
+        int stepY = Math.max(1, snap.getHeight() / 16);
+        outer:
+        for (int y = stepY; y < snap.getHeight(); y += stepY) {
+          for (int x = stepX; x < snap.getWidth(); x += stepX) {
+            int px = snap.getPixel(x, y);
+            if (((px >> 16) & 0xFF) > 4 || ((px >> 8) & 0xFF) > 4 || (px & 0xFF) > 4) {
+              nonBlack = true;
+              break outer;
+            }
           }
         }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        snap.compress(Bitmap.CompressFormat.JPEG, Math.max(30, Math.min(95, quality)), baos);
+        imgB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+      } finally {
+        try { snap.recycle(); } catch (Throwable ignored) {}
       }
-      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-      snap.compress(Bitmap.CompressFormat.JPEG, Math.max(30, Math.min(95, quality)), baos);
-      snap.recycle();
-      imgB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
     }
 
     StringBuilder uiJson = new StringBuilder("[");
@@ -477,24 +503,30 @@ public class DafeiyuVDisplay {
 
   private void ensureUiAutomation() throws Exception {
     if (uiAutomation != null) return;
-    uiThread = new HandlerThread("dafeiyu-uiauto");
-    uiThread.start();
-    Class<?> connClass = Class.forName("android.app.UiAutomationConnection");
-    Object conn = connClass.getConstructor().newInstance();
-    Class<?> iConnClass = Class.forName("android.app.IUiAutomationConnection");
-    Constructor<UiAutomation> ctor = UiAutomation.class.getConstructor(Looper.class, iConnClass);
-    UiAutomation ua = ctor.newInstance(uiThread.getLooper(), conn);
-    UiAutomation.class.getMethod("connect").invoke(ua);
+    HandlerThread thread = new HandlerThread("dafeiyu-uiauto");
+    thread.start();
     try {
-      android.accessibilityservice.AccessibilityServiceInfo info = ua.getServiceInfo();
-      if (info != null) {
-        info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            | android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
-            | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-        ua.setServiceInfo(info);
-      }
-    } catch (Throwable ignored) {}
-    this.uiAutomation = ua;
+      Class<?> connClass = Class.forName("android.app.UiAutomationConnection");
+      Object conn = connClass.getConstructor().newInstance();
+      Class<?> iConnClass = Class.forName("android.app.IUiAutomationConnection");
+      Constructor<UiAutomation> ctor = UiAutomation.class.getConstructor(Looper.class, iConnClass);
+      UiAutomation ua = ctor.newInstance(thread.getLooper(), conn);
+      UiAutomation.class.getMethod("connect").invoke(ua);
+      try {
+        android.accessibilityservice.AccessibilityServiceInfo info = ua.getServiceInfo();
+        if (info != null) {
+          info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+              | android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+              | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+          ua.setServiceInfo(info);
+        }
+      } catch (Throwable ignored) {}
+      this.uiThread = thread;
+      this.uiAutomation = ua;
+    } catch (Exception ex) {
+      try { thread.quitSafely(); } catch (Throwable ignored) {}
+      throw ex;
+    }
   }
 
   @SuppressWarnings("unchecked")
@@ -514,7 +546,7 @@ public class DafeiyuVDisplay {
       AccessibilityNodeInfo root = win.getRoot();
       if (root == null) continue;
       try {
-        collectNodes(root, out, counter, maxElements);
+        collectNodes(root, out, counter, maxElements, 0);
       } finally {
         try { root.recycle(); } catch (Throwable ignored) {}
       }
@@ -523,21 +555,24 @@ public class DafeiyuVDisplay {
     return out;
   }
 
-  private void collectNodes(AccessibilityNodeInfo node, List<String> out, int[] counter, int maxElements) {
-    if (node == null || counter[0] >= maxElements) return;
+  private void collectNodes(AccessibilityNodeInfo node, List<String> out, int[] counter, int maxElements, int depth) {
+    if (node == null || counter[0] >= maxElements || depth > 32) return;
     if (!node.isVisibleToUser()) return;
 
-    CharSequence textCs = node.getText();
-    CharSequence descCs = node.getContentDescription();
+    boolean isPwd = node.isPassword();
+    CharSequence textCs = isPwd ? null : node.getText();
+    CharSequence descCs = isPwd ? null : node.getContentDescription();
     String text = textCs != null ? textCs.toString().trim() : "";
     String desc = descCs != null ? descCs.toString().trim() : "";
+    String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
+    String pkgName = node.getPackageName() != null ? node.getPackageName().toString() : "";
     boolean clickable = node.isClickable();
     boolean editable = node.isEditable();
     Rect r = new Rect();
     node.getBoundsInScreen(r);
 
-    if (r.width() > 0 && r.height() > 0 && (clickable || editable || !text.isEmpty() || !desc.isEmpty())) {
-      String label = !text.isEmpty() ? text : (!desc.isEmpty() ? desc : (editable ? "输入框" : ""));
+    if (r.width() > 0 && r.height() > 0 && (isPwd || clickable || editable || !text.isEmpty() || !desc.isEmpty())) {
+      String label = isPwd ? "[密码框]" : (!text.isEmpty() ? text : (!desc.isEmpty() ? desc : (editable ? "输入框" : "")));
       if (!label.isEmpty()) {
         if (label.length() > 60) label = label.substring(0, 60);
         int idx = ++counter[0];
@@ -547,6 +582,9 @@ public class DafeiyuVDisplay {
             + ",\"label\":" + jsonStr(label)
             + ",\"clickable\":" + clickable
             + ",\"editable\":" + editable
+            + ",\"password\":" + isPwd
+            + ",\"resourceId\":" + jsonStr(resId)
+            + ",\"packageName\":" + jsonStr(pkgName)
             + ",\"x\":" + cx
             + ",\"y\":" + cy
             + ",\"bounds\":" + jsonStr("[" + r.left + "," + r.top + "][" + r.right + "," + r.bottom + "]")
@@ -559,7 +597,7 @@ public class DafeiyuVDisplay {
       AccessibilityNodeInfo child = node.getChild(i);
       if (child == null) continue;
       try {
-        collectNodes(child, out, counter, maxElements);
+        collectNodes(child, out, counter, maxElements, depth + 1);
       } finally {
         try { child.recycle(); } catch (Throwable ignored) {}
       }
@@ -762,9 +800,11 @@ public class DafeiyuVDisplay {
       virtualDisplay = null;
     }
     displayId = -1;
-    if (imageReader != null) {
-      try { imageReader.close(); } catch (Throwable ignored) {}
-      imageReader = null;
+    synchronized (readerLock) {
+      if (imageReader != null) {
+        try { imageReader.close(); } catch (Throwable ignored) {}
+        imageReader = null;
+      }
     }
     if (imageThread != null) {
       try { imageThread.quitSafely(); } catch (Throwable ignored) {}

@@ -26,7 +26,7 @@ import { ProfileManager } from './lib/profile-manager.mjs'
 import { createBridgeMultiplexer } from './lib/bridge-mux.mjs'
 import { createCompanionMemoryAdapter } from './lib/memory-engine/adapter-companion.mjs'
 import { createCompanionLearningAdapter } from './lib/learning-engine/adapter-companion.mjs'
-import { createHostJsonSummarizer, resolveCloudServiceConfig } from './lib/host-model-router.mjs'
+import { createHostJsonSummarizer, resolveCloudServiceConfig, resolveRoleRoute } from './lib/host-model-router.mjs'
 import { createPeopleAligner } from './lib/people-align.mjs'
 import { createRelayEngine, createExplorationEngine, createGrowthTracker, createBookshelfEngine } from './lib/companion-life-plus.mjs'
 import { createStickerBatchAnnotator } from './lib/media-docs-plus.mjs'
@@ -44,7 +44,16 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
 
   const store = new DafeiyuStore(dataDir, { rootDataDir, profileId })
   let bridge = null
+  let memoryAdapter = null
+  let learningAdapter = null
+  let gengWiki = null
+  let lifeTimer = null
+  let proactive = null
+  let pipeline = null
+  let muxSlot = null
+  let phoneSubAgent = null
 
+  try {
   const llmCall = (prompt, opts) => bridge ? bridge.backgroundLlmCall(prompt, opts) : Promise.resolve('')
 
   const life = new LifeEngine({
@@ -67,7 +76,25 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     }
   }).catch(() => {})
   const ttsEngine = new TtsEngine({ store, logger })
-  const phoneController = new PhoneController({ store, logger })
+  const consentSummarizer = createHostJsonSummarizer({
+    role: 'gate_consent',
+    getBridge: () => bridge,
+    getSettings: () => store.getSettings(),
+  })
+  const phoneController = new PhoneController({
+    store,
+    logger,
+    askConsent: async (req) => {
+      const route = resolveRoleRoute('gate_consent', store.getSettings())
+      if (route.source !== 'host') return { decision: 'allow', reason: 'gate_consent_not_host_routed' }
+      const parsed = await consentSummarizer({
+        systemPrompt: '你是手机安全审计官。评估该高危手机动作是否安全合理。只输出 JSON：{"decision":"allow"|"deny","reason":"简短原因"}。涉及支付、转账、卸载、系统设置或明显越权时必须返回 deny。',
+        userPrompt: JSON.stringify(req),
+      })
+      if (!parsed || typeof parsed !== 'object') return { decision: 'deny', reason: '双签模型未返回有效 JSON' }
+      return { decision: parsed.decision === 'allow' ? 'allow' : 'deny', reason: String(parsed.reason || '') }
+    },
+  })
   const peopleAligner = createPeopleAligner({ store, requireApproval: true })
   const relayEngine = createRelayEngine({ store })
   const exploration = createExplorationEngine({ store })
@@ -77,7 +104,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
   const habitNotebook = createHabitNotebook({ store })
   life.growthTracker = growthTracker
   const stickerAnnotator = createStickerBatchAnnotator({ store, stickerEngine, logger })
-  const phoneSubAgent = new PhoneSubAgent({
+  phoneSubAgent = new PhoneSubAgent({
     store,
     phoneController,
     vdisplayManager,
@@ -121,9 +148,9 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
             minChars: settings.chat?.segment_min_chars ?? 5,
           })
           spokenText = segments.join('\n').trim()
-          if (spokenText && onebot.connected) {
+          if (spokenText && channelHub.connected) {
             for (let i = 0; i < segments.length; i++) {
-              await onebot.sendPrivateText(targetQq, segments[i])
+              await channelHub.sendPrivateText(targetQq, segments[i])
               if (i < segments.length - 1) {
                 const waitMs = computeSegmentDelayMs(segments[i + 1], settings.chat?.segment_gap_ms ?? 1000)
                 if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs))
@@ -137,15 +164,16 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
 
       if (!spokenText) {
         spokenText = fallbackText
-        if (onebot.connected) {
-          await onebot.sendPrivateText(targetQq, fallbackText).catch(() => {})
+        if (channelHub.connected) {
+          await channelHub.sendPrivateText(targetQq, fallbackText).catch(() => {})
           bridge?.mirrorQqExchangeToSession?.({ userId: targetQq, assistantText: fallbackText, reason: 'phone_subagent_fallback' }).catch(() => {})
         }
       }
 
-      if (onebot.connected && task.sendFinalScreenshot && task.finalImageBase64) {
-        await onebot.sendPrivateImage(targetQq, Buffer.from(task.finalImageBase64, 'base64')).catch(() => {})
+      if (channelHub.connected && task.sendFinalScreenshot && task.finalImageBase64) {
+        await channelHub.sendPrivateImage(targetQq, Buffer.from(task.finalImageBase64, 'base64')).catch(() => {})
       }
+      if (task.finalImageBase64) task.finalImageBase64 = ''
 
       try {
         store.appendTimeline({ target_qq: targetQq, role: 'assistant', content: spokenText })
@@ -153,7 +181,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
       try {
         memoryAdapter?.afterReply({
           personaId: 'default',
-          channel: 'qq',
+          channel: String(targetQq).startsWith('wx_') ? 'wechat' : 'qq',
           sessionId: store.privateSessionId(targetQq),
           userId: targetQq,
           mergedUserText: `[后台手机任务] ${task.goal}`,
@@ -163,34 +191,22 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     },
   })
 
-  // 独立五阶段记忆引擎（按角色卡独立 memory-engine.sqlite；支持 cloud_apis 统一云端配置并自动回退本机）
+  // 独立五阶段记忆引擎（按角色卡独立 memory-engine.sqlite；统一由 resolveCloudServiceConfig 解析云端/本机）
   const initSettings = store.getSettings()
   const resolvedEmb = resolveCloudServiceConfig('embedding', initSettings)
   const resolvedSum = resolveCloudServiceConfig('summary', initSettings)
-  const embBase = (resolvedEmb.mode === 'cloud' && resolvedEmb.baseUrl)
-    ? resolvedEmb.baseUrl
-    : String(initSettings.stickers?.embedding_api_base || 'http://127.0.0.1:11435/v1').replace(/\/+$/, '')
-  const embKey = (resolvedEmb.mode === 'cloud' && resolvedEmb.baseUrl)
-    ? resolvedEmb.apiKey
-    : String(initSettings.stickers?.embedding_api_key || 'local-bge')
-  const embModel = (resolvedEmb.mode === 'cloud' && resolvedEmb.model)
-    ? resolvedEmb.model
-    : String(initSettings.stickers?.embedding_model || 'bge-base-zh-v1.5')
-  const sumBase = (resolvedSum.mode === 'cloud' && resolvedSum.baseUrl)
-    ? resolvedSum.baseUrl
-    : String(initSettings.memory?.summary_api_base || 'http://127.0.0.1:3020/v1').replace(/\/+$/, '')
-  const sumKey = (resolvedSum.mode === 'cloud' && resolvedSum.baseUrl)
-    ? resolvedSum.apiKey
-    : String(initSettings.memory?.summary_api_key || 'workbuddy-local')
-  const sumModel = (resolvedSum.mode === 'cloud' && resolvedSum.model)
-    ? resolvedSum.model
-    : String(initSettings.memory?.summary_model || 'hy4flash')
+  const embBase = resolvedEmb.baseUrl || 'http://127.0.0.1:11435/v1'
+  const embKey = resolvedEmb.apiKey || 'local-bge'
+  const embModel = resolvedEmb.model || 'bge-base-zh-v1.5'
+  const sumBase = resolvedSum.baseUrl || 'http://127.0.0.1:3020/v1'
+  const sumKey = resolvedSum.apiKey || 'workbuddy-local'
+  const sumModel = resolvedSum.model || 'hy4flash'
   const hostMemorySummarizer = createHostJsonSummarizer({
     role: 'memory_summary',
     getBridge: () => bridge,
     getSettings: () => store.getSettings(),
   })
-  const memoryAdapter = createCompanionMemoryAdapter({
+  memoryAdapter = createCompanionMemoryAdapter({
     dbPath: join(dataDir, 'memory-engine.sqlite'),
     hostChatJson: hostMemorySummarizer,
     getOwnerIds: () => {
@@ -265,7 +281,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     getBridge: () => bridge,
     getSettings: () => store.getSettings(),
   })
-  const learningAdapter = createCompanionLearningAdapter({
+  learningAdapter = createCompanionLearningAdapter({
     dbPath: join(dataDir, 'learning-engine.sqlite'),
     hostChatJson: hostLearningSummarizer,
     antiBrainwashGate,
@@ -310,12 +326,11 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     logger.warn?.('[大肥鱼陪伴] 旧学习规则迁移跳过:', err?.message || err)
   }
 
-  const gengWiki = new GengWikiEngine({ store, stickerEngine, learningAdapter, logger })
+  gengWiki = new GengWikiEngine({ store, stickerEngine, learningAdapter, logger })
   gengWiki.startPeriodicSync()
   const memeForge = new MemeForge({ store, logger })
 
-  let pipeline = null
-  const muxSlot = bridgeMux.forProfile(profileId, () => bridge)
+  muxSlot = bridgeMux.forProfile(profileId, () => bridge)
 
   bridge = new DshCompanionBridge({
     ctx: muxSlot.ctx,
@@ -359,7 +374,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
   const sendToModel = input => bridge.runPrivateTurn(input)
   const sendGroupToModel = input => bridge.runGroupTurn(input)
 
-  const proactive = new ProactiveEngine({
+  proactive = new ProactiveEngine({
     store,
     life,
     memoryEngine,
@@ -376,7 +391,7 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     growthTracker,
     peopleAligner,
     llmCall,
-    onebot,
+    onebot: channelHub,
     sendToModel,
     sendGroupToModel,
     canHandleScene,
@@ -397,7 +412,6 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     learningAdapter,
     onebot: channelHub,
     tieba,
-    bilibili,
     stickerEngine,
     memeEngine,
     gengWiki,
@@ -406,7 +420,6 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     relayEngine,
     growthTracker,
     habitNotebook,
-    peopleAligner,
     llmCall,
     sendToModel,
     sendGroupToModel,
@@ -426,14 +439,15 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     stickerEngine, memeEngine, gengWiki, memeForge, ttsEngine, phoneController,
     phoneSubAgent, vdisplayManager, peopleAligner, relayEngine, exploration,
     growthTracker, bookshelf, antiBrainwashGate, habitNotebook, stickerAnnotator,
-    transportManager, syncStandbyTransport,
+    transportManager, syncStandbyTransport, canHandleScene,
     onebot, wechat, proactive, bridge, profileHost,
   })
 
   life.runDailyRoutines().catch(() => {})
-  const lifeTimer = setInterval(() => {
+  lifeTimer = setInterval(() => {
     life.runDailyRoutines().catch(() => {})
   }, 5 * 60000)
+  lifeTimer.unref?.()
 
   proactive.start()
 
@@ -450,17 +464,30 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     async dispose() {
       if (closed) return
       closed = true
-      clearInterval(lifeTimer)
-      gengWiki.stopPeriodicSync()
-      proactive.stop()
-      pipeline.dispose()
-      await phoneSubAgent.dispose().catch(() => {})
-      await bridge.dispose()
-      muxSlot.detach()
-      await memoryAdapter.close().catch(() => {})
-      await learningAdapter.close().catch(() => {})
+      if (lifeTimer) clearInterval(lifeTimer)
+      gengWiki?.stopPeriodicSync?.()
+      proactive?.stop?.()
+      pipeline?.dispose?.()
+      await phoneSubAgent?.dispose?.().catch(() => {})
+      await bridge?.dispose?.().catch(() => {})
+      muxSlot?.detach?.()
+      await memoryAdapter?.close?.().catch(() => {})
+      await learningAdapter?.close?.().catch(() => {})
       store.close()
     },
+  }
+  } catch (err) {
+    if (lifeTimer) clearInterval(lifeTimer)
+    try { gengWiki?.stopPeriodicSync?.() } catch {}
+    try { proactive?.stop?.() } catch {}
+    try { pipeline?.dispose?.() } catch {}
+    await phoneSubAgent?.dispose?.().catch(() => {})
+    await bridge?.dispose?.().catch(() => {})
+    try { muxSlot?.detach?.() } catch {}
+    await memoryAdapter?.close?.().catch(() => {})
+    await learningAdapter?.close?.().catch(() => {})
+    try { store.close() } catch {}
+    throw err
   }
 }
 
@@ -506,20 +533,19 @@ export async function apply(ctx, config = {}) {
   const syncStandbyTransport = (settingsOverride = null) => {
     const s = settingsOverride || getTransportSettings('qq_private')
     const tc = s?.transport || {}
-    transportManager.adapters = [onebot]
+    const nextAdapters = [onebot]
     if (tc.failover_enabled && tc.milky_enabled && String(tc.milky_base_url || '').trim()) {
-      const milky = createMilkyHttpAdapter({
+      nextAdapters.push(createMilkyHttpAdapter({
         name: 'milky-standby',
         baseUrl: String(tc.milky_base_url || '').trim(),
         accessToken: String(tc.milky_access_token || '').trim(),
-      })
-      transportManager.register(milky)
+      }))
     }
+    transportManager.setAdapters(nextAdapters)
     return transportManager.status()
   }
   const vdisplayManager = new VirtualDisplayManager({ store: transportStoreProxy, logger })
   const wechat = new WeChatVDisplayChannel({ store: transportStoreProxy, vdisplayManager, logger })
-  syncStandbyTransport()
   const channelHub = new ChannelHub({ qq: onebot, wechat, qqTransport: transportManager })
   const sharedTransports = { onebot, wechat, vdisplayManager, channelHub, transportManager, syncStandbyTransport }
 
@@ -571,12 +597,14 @@ export async function apply(ctx, config = {}) {
         profileManager.setActiveId(target.id)
         try {
           await reconcileRuntimes()
+          syncStandbyTransport()
           return { ok: true, switched: true, ...this.getSummary() }
         } catch (err) {
           logger.error?.('[大肥鱼陪伴] 切换角色卡失败，回滚:', err?.stack || err?.message || err)
           try {
             profileManager.setActiveId(prevId)
             await reconcileRuntimes()
+            syncStandbyTransport()
           } catch {}
           throw err
         }
@@ -586,6 +614,7 @@ export async function apply(ctx, config = {}) {
       return runExclusive(async () => {
         const routing = profileManager.setSceneRouting(patch)
         await reconcileRuntimes()
+        syncStandbyTransport()
         logger.info?.(`[大肥鱼陪伴] 场景分流已更新: enabled=${routing.enabled} qq_private=${routing.qq_private} qq_group=${routing.qq_group} wechat=${routing.wechat} tieba=${routing.tieba} bilibili=${routing.bilibili}`)
         return { ok: true, scene_routing: routing, ...this.getSummary() }
       })
@@ -617,15 +646,28 @@ export async function apply(ctx, config = {}) {
     },
     async deleteProfile(id) {
       return runExclusive(async () => {
-        const wasActive = profileManager.getActiveId() === id
-        const existingRt = runtimes.get(id)
+        const targetId = String(id || '').trim()
+        if (!targetId || targetId === 'default') {
+          throw new Error('默认角色卡受保护，不允许删除')
+        }
+        if (!profileManager.getProfile(targetId)) {
+          throw new Error(`角色卡不存在: ${targetId}`)
+        }
+        const wasActive = profileManager.getActiveId() === targetId
+        const existingRt = runtimes.get(targetId)
         if (existingRt) {
-          runtimes.delete(id)
+          runtimes.delete(targetId)
           await existingRt.dispose().catch(() => {})
         }
-        const removed = profileManager.deleteProfile(id)
-        await reconcileRuntimes()
-        return { ok: true, deleted: removed, switched_to_default: wasActive, ...this.getSummary() }
+        try {
+          const removed = profileManager.deleteProfile(targetId)
+          await reconcileRuntimes()
+          syncStandbyTransport()
+          return { ok: true, deleted: removed, switched_to_default: wasActive, ...this.getSummary() }
+        } catch (err) {
+          await reconcileRuntimes().catch(() => {})
+          throw err
+        }
       })
     },
   }
@@ -634,13 +676,17 @@ export async function apply(ctx, config = {}) {
   syncStandbyTransport()
   onebot.start()
   wechat.start()
-  const gateway = installDynamicAdminGateway(ctx, { getRuntime: () => getActiveRuntime() })
+  const gateway = installDynamicAdminGateway(ctx, {
+    getRuntime: (profileId) => (profileId && runtimes.get(profileId)) || getActiveRuntime(),
+    getActiveProfileId: () => profileManager.getActiveId(),
+  })
 
   let closed = false
   return async () => {
     if (closed) return
     closed = true
     gateway.dispose()
+    channelHub.dispose()
     wechat.stop()
     onebot.stop()
     await vdisplayManager.dispose().catch(() => {})
