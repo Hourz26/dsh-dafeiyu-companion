@@ -53,12 +53,16 @@ function Shell({ embedded = false }) {
     refreshSnapshot,
     saveAllSettings,
     discardChanges,
+    api,
+    toast,
     toasts,
     dismissToast,
   } = useApp()
 
   const [themeMode, setThemeMode] = useState(getSavedThemeMode)
   const [hostTheme, setHostTheme] = useState(detectHostTheme)
+  const [restartArmed, setRestartArmed] = useState(false)
+  const [restarting, setRestarting] = useState(false)
 
   useEffect(() => {
     ensureStylesInjected()
@@ -215,6 +219,31 @@ function Shell({ embedded = false }) {
               >
                 <RefreshIcon size={14} />
                 <span>{refreshing ? '刷新中' : '刷新'}</span>
+              </Button>
+
+              <Button
+                size="sm"
+                variant={restartArmed ? 'danger' : 'default'}
+                disabled={restarting}
+                onClick={async () => {
+                  if (!restartArmed) {
+                    setRestartArmed(true)
+                    setTimeout(() => setRestartArmed(false), 5000)
+                    return
+                  }
+                  setRestarting(true)
+                  try {
+                    const r = await api.v1Post('/system/restart-dsh', { confirm: true }, { profileAgnostic: true })
+                    toast(r?.message || 'DSH 正在重启，请稍候', 'ok')
+                  } catch {
+                    // 服务重启瞬间连接被掐断属预期
+                    toast('DSH 正在重启，约 10 秒后自动刷新页面', 'ok')
+                  }
+                  setTimeout(() => { try { window.location.reload() } catch {} }, 12000)
+                }}
+                title="重启本机 DSH Web 服务（使新配置与插件代码生效）"
+              >
+                <span>{restarting ? '重启中…' : restartArmed ? '再点一次确认' : '重启 DSH'}</span>
               </Button>
             </div>
           </header>

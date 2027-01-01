@@ -460,8 +460,9 @@ test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格�
     at: 91000,
   })
   const h1 = bridge._buildAutoMediaHint('private:3351763568')
+  assert.match(h1, /\[图:系统自动贴/)
   assert.match(h1, /蓝毛小女仆/)
-  assert.match(h1, /路径:\/tmp\/maid\.png/)
+  assert.match(h1, /\/tmp\/maid\.png/)
   assert.match(h1, /read_image/)
 
   // 第 2 轮（即使 10 秒内且未调用 clear_before）发出表情 B，必须替换而非混入表情 A
@@ -490,7 +491,7 @@ test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格�
   assert.doesNotMatch(h2, /蓝毛小女仆/)
   assert.match(h2, /语音「记住了」/)
   assert.match(h2, /sticker_issue_13_001/)
-  assert.match(h2, /路径:\/tmp\/0170_sticker_issue_13_001\.png/)
+  assert.match(h2, /\/tmp\/0170_sticker_issue_13_001\.png/)
 
   // 持久化验证：重启后重新实例化 DshCompanionBridge 仍能恢复上一轮兜底表情包与路径
   const dir = mkdtempSync(join(tmpdir(), 'dafeiyu-automedia-kv-'))
@@ -511,7 +512,7 @@ test('DshCompanionBridge.noteAutoMediaSent 保留 file_path 且按轮次严格�
     const b2 = new DshCompanionBridge({ store, now: () => 100000 })
     const restored = b2._buildAutoMediaHint('private:3351763568')
     assert.match(restored, /file_5614072/)
-    assert.match(restored, /路径:\/tmp\/file_5614072\.jpg/)
+    assert.match(restored, /\/tmp\/file_5614072\.jpg/)
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })

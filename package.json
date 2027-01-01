@@ -63,7 +63,7 @@
   },
   "scripts": {
     "build:webui": "node scripts/build-webui.mjs",
-    "test": "node --test test/*.test.mjs tests/audit-fixes.test.mjs tests/bilibili.test.mjs tests/group-angelheart.test.mjs tests/learning-engine.full.test.mjs tests/life-semantic.test.mjs tests/phase0-bugfixes.test.mjs tests/phase1-agi-kernel.test.mjs tests/phase2-agi-evolution.test.mjs tests/phase3-complete-agi.test.mjs tests/phone-subagent.test.mjs tests/profile-manager.test.mjs tests/qq-card-file.test.mjs tests/surfcore-upgrades.test.mjs tests/tavern-persona.test.mjs tests/wechat-channel.test.mjs tests/webui-rebuild.test.mjs && node tests/memory-engine.full.test.mjs"
+    "test": "node --test test/*.test.mjs tests/agi-agenda.test.mjs tests/audit-fixes.test.mjs tests/bilibili.test.mjs tests/group-angelheart.test.mjs tests/image-search.test.mjs tests/learning-engine.full.test.mjs tests/life-semantic.test.mjs tests/media-library-vector.test.mjs tests/phase0-bugfixes.test.mjs tests/phase1-agi-kernel.test.mjs tests/phase2-agi-evolution.test.mjs tests/phase3-complete-agi.test.mjs tests/phone-subagent.test.mjs tests/profile-manager.test.mjs tests/qq-card-file.test.mjs tests/stream-idle-guard.test.mjs tests/surfcore-upgrades.test.mjs tests/tavern-persona.test.mjs tests/wechat-channel.test.mjs tests/webui-rebuild.test.mjs && node tests/memory-engine.full.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

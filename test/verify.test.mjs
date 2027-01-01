@@ -273,8 +273,10 @@ test('Image magic detection and DSH attachment block builder', async () => {
     })
     const blocks = await bridge._buildImageBlocks([{ url: 'https://example.com/a.png' }], null)
     assert.equal(saved.length, 1)
-    assert.equal(blocks[0].type, 'image')
-    assert.equal(blocks[0].attachment.attachmentId, 'att-0')
+    assert.equal(blocks[0].type, 'text')
+    assert.match(blocks[0].text, /^\[图:对方发 ma_[a-f0-9]+/)
+    assert.equal(blocks[1].type, 'image')
+    assert.equal(blocks[1].attachment.attachmentId, 'att-0')
     store.close()
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -737,18 +739,18 @@ test('Stickers: private collect shortcut, dafeiyu_sticker tool send, and delete'
       sendSticker: async (target, filePath) => sentStickers.push({ target, filePath }),
     })
     bridge.install()
-    const stickerTool = tools.get('dafeiyu_sticker')
-    assert.ok(stickerTool, '应注册 dafeiyu_sticker 工具')
-    const listed = await stickerTool.execute({ operation: 'list', query: '贴贴' }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
+    const mediaTool = tools.get('dafeiyu_media')
+    assert.ok(mediaTool, '应注册统一 dafeiyu_media 工具')
+    const listed = await mediaTool.execute({ operation: 'list', tag: 'sticker', query: '贴贴' }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
     assert.equal(listed.items.length, 1)
 
-    const sendRes = await stickerTool.execute({ operation: 'send', sticker_id: list[0].id }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
+    const sendRes = await mediaTool.execute({ operation: 'send', media_id: list[0].id }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
     assert.equal(sendRes.sent, true)
     assert.equal(sentStickers.length, 1)
     assert.equal(sentStickers[0].target.type, 'private')
     assert.equal(store.getSticker(list[0].id).use_count, 1)
 
-    // 验证 AI 主动偷图收藏（collect_last）与直接发 QQ 收藏表情（send_qq_face）
+    // 验证 AI 主动打标收藏（tag + sticker + also_qq_custom_face）与直接发 QQ 收藏表情（send_qq_face）
     let qqAddedPath = ''
     let qqSentFace = null
     bridge.onebot = {
@@ -757,17 +759,16 @@ test('Stickers: private collect shortcut, dafeiyu_sticker tool send, and delete'
       async sendCustomFace(args) { qqSentFace = args; return { ok: true } },
     }
     bridge.lastInboundImage.set('dafeiyu-qq-private-100000001', { bytes: pngBytes, mediaType: 'image/png', name: 'meme.png' })
-    const colRes = await stickerTool.execute({ operation: 'collect_last', name: '笑死鱼', emotion: '吐槽' }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
-    assert.equal(colRes.collected, true)
+    const colRes = await mediaTool.execute({ operation: 'tag', label: '笑死鱼', emotion: '吐槽', tags: ['sticker'], also_qq_custom_face: true }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
+    assert.equal(colRes.ok, true)
     assert.equal(colRes.added_to_qq_custom_face, true)
     assert.ok(qqAddedPath)
 
-    const faceRes = await stickerTool.execute({ operation: 'send_qq_face', emoji_id: 'em-001' }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
+    const faceRes = await mediaTool.execute({ operation: 'send_qq_face', emoji_id: 'em-001' }, { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } })
     assert.equal(faceRes.sent, true)
     assert.equal(qqSentFace.emojiId, 'em-001')
 
-    assert.equal(store.deleteSticker(list[0].id), true)
-    assert.equal(store.deleteSticker(colRes.id), true)
+    for (const s of store.listStickers()) store.deleteSticker(s.id)
     assert.equal(store.listStickers().length, 0)
     store.close()
   } finally {
@@ -851,8 +852,11 @@ test('Tool scoping protects persona concentration across group, private, tieba &
     const groupAgent = { session: { id: 'dafeiyu-qq-group-888' } }
     const privateAgent = { session: { id: 'dafeiyu-qq-private-100000001' } }
 
-    // 群聊只挂 dafeiyu_sticker
-    assert.equal(registered.get('dafeiyu_sticker')({ agent: groupAgent }), true)
+    // 群聊挂统一 dafeiyu_media + 常驻 dafeiyu_image_search，不挂私聊重工具
+    assert.equal(registered.get('dafeiyu_media')({ agent: groupAgent }), true)
+    assert.equal(registered.get('dafeiyu_image_search')({ agent: groupAgent }), true)
+    assert.equal(registered.has('dafeiyu_gallery'), false)
+    assert.equal(registered.has('dafeiyu_sticker'), false)
     assert.equal(registered.get('dafeiyu_memory')({ agent: groupAgent }), false)
     assert.equal(registered.get('dafeiyu_tieba')({ agent: groupAgent }), false)
 
@@ -863,10 +867,11 @@ test('Tool scoping protects persona concentration across group, private, tieba &
     memoryEngine.rememberLastQuery('100000001', '帮我去贴吧看看大肥鱼吧')
     assert.equal(registered.get('dafeiyu_tieba')({ agent: privateAgent }), true)
 
-    // 开启纯净陪伴模式：私聊只留 memory + sticker + followup
+    // 开启纯净陪伴模式：私聊只留 memory + media + image_search + followup
     store.updateSettings({ chat: { pure_companion_tools: true } })
     assert.equal(registered.get('dafeiyu_memory')({ agent: privateAgent }), true)
-    assert.equal(registered.get('dafeiyu_sticker')({ agent: privateAgent }), true)
+    assert.equal(registered.get('dafeiyu_media')({ agent: privateAgent }), true)
+    assert.equal(registered.get('dafeiyu_image_search')({ agent: privateAgent }), true)
     assert.equal(registered.get('dafeiyu_followup')({ agent: privateAgent }), true)
     assert.equal(registered.get('dafeiyu_perception')({ agent: privateAgent }), false)
     assert.equal(registered.get('dafeiyu_tieba')({ agent: privateAgent }), false)
@@ -1311,9 +1316,9 @@ test('Inbox context + sleep guard & one-step dafeiyu_sticker send by query', asy
     })
     bridge.install()
 
-    const execSticker = tools.get('dafeiyu_sticker')
-    const sRes = await execSticker(
-      { operation: 'send', query: '害羞贴贴' },
+    const execMedia = tools.get('dafeiyu_media')
+    const sRes = await execMedia(
+      { operation: 'send', query: '害羞贴贴', tag: 'sticker' },
       { agent: { session: { id: 'dafeiyu-qq-private-100000001' } } }
     )
     assert.equal(sRes.ok, true)
@@ -2690,7 +2695,7 @@ test('Yubagu guard: detects Flash/Tieba hard+shape collisions, rewrites once, an
     const fakeAgent = { session: { id: 'dafeiyu-qq-private-3351763568' } }
     const ctxWithMedia = capturedCtxFn({ agent: fakeAgent })
     assert.ok(ctxWithMedia.includes('语音「晚安好梦呀」'), '下一轮上下文应告知大肥鱼上一轮发了兜底语音')
-    assert.ok(ctxWithMedia.includes('表情包「害羞爱心鱼」'), '下一轮上下文应告知大肥鱼上一轮发了哪张兜底表情包')
+    assert.ok(ctxWithMedia.includes('[图:系统自动贴') && ctxWithMedia.includes('害羞爱心鱼'), '下一轮上下文应以统一格式告知大肥鱼上一轮发了哪张兜底表情包')
     bridgeMedia.noteAutoMediaSent({ targetType: 'private', targetId: '3351763568', kind: 'clear_before', beforeTs: t0 + 1000 })
     const ctxAfterClear = capturedCtxFn({ agent: fakeAgent })
     assert.ok(!ctxAfterClear.includes('害羞爱心鱼'), '新一轮完成后应清理已消费的上一轮兜底媒体提示')

@@ -69,7 +69,10 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
   const memeEngine = new MemeEngine({ store, stickerEngine, logger })
   const lifeSemantic = new LifeSemanticEngine({ store, stickerEngine, logger })
   store.onDiaryAdded = row => lifeSemantic.indexDiary(row).catch(() => {})
-  store.onIdleActivityRecorded = row => lifeSemantic.indexIdleActivity(row).catch(() => {})
+  store.onIdleActivityRecorded = row => {
+    lifeSemantic.indexIdleActivity(row).catch(() => {})
+    life.recordRealizedActivity?.(row)
+  }
   lifeSemantic.backfillMissing({ force: false }).then(res => {
     if (res?.ok && (res.diaryDone > 0 || res.idleDone > 0)) {
       logger.info?.(`[大肥鱼陪伴:${profile.name}] 日记/见闻向量已补齐：日记 ${res.diaryDone} 篇、见闻 ${res.idleDone} 条 (${res.model})`)
@@ -361,9 +364,12 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     onManualVoiceSent: (type, id, text) => pipeline?.noteManualVoiceSent?.(type, id, text),
     onUnmanagedPrivateReply: opts => pipeline?.forwardUnmanagedPrivateReply?.(opts),
     resolveImage: img => channelHub.resolveImage(img),
-    sendSticker: (target, filePath) => target.type === 'group'
-      ? channelHub.sendGroupImage(target.id, filePath, { asSticker: true })
-      : channelHub.sendPrivateImage(target.id, filePath, { asSticker: true }),
+    sendSticker: (target, filePath, opts = {}) => {
+      const asSticker = opts?.asSticker !== false
+      return target.type === 'group'
+        ? channelHub.sendGroupImage(target.id, filePath, { asSticker })
+        : channelHub.sendPrivateImage(target.id, filePath, { asSticker })
+    },
     sendVoice: (target, wavBytes) => target.type === 'group'
       ? channelHub.sendGroupRecord(target.id, wavBytes)
       : channelHub.sendPrivateRecord(target.id, wavBytes),
@@ -401,7 +407,17 @@ async function bootProfileRuntime(ctx, { rootDataDir, profile, profileHost, shar
     getManualVoiceSince: (type, id, sinceTs) => pipeline?.getManualVoiceSince?.(type, id, sinceTs) || null,
     maybeSendAutoVoice: opts => pipeline ? pipeline.maybeSendAutoVoice(opts) : Promise.resolve({ sent: false }),
     maybeSendAutoSticker: opts => pipeline ? pipeline.maybeSendAutoSticker(opts) : Promise.resolve({ sent: false }),
+    onDreamMediaMaintain: () => bridge?.mediaLibrary?.maintain?.(),
     logger,
+  })
+
+  // 将 AGI 内核（目的引擎、三维情绪、探索课题、书架、记忆适配器）并入生活时间轴，统一投影今日日程
+  life.attachAgiKernel({
+    purposeEngine: proactive.purpose,
+    emotionState: bridge.emotionState,
+    exploration,
+    bookshelf,
+    memoryAdapter,
   })
 
   pipeline = new PrivateChatPipeline({

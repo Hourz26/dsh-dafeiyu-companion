@@ -40,6 +40,7 @@ test('P0-3: abortPrivateTurn resolves _privateSid and aborts active agent withou
   const store = new DafeiyuStore(dir)
   try {
     let abortedSid = ''
+    let cancelCause = null
     const fakeCtx = {
       agents: {
         get(sid) {
@@ -57,6 +58,43 @@ test('P0-3: abortPrivateTurn resolves _privateSid and aborts active agent withou
     await bridge.abortPrivateTurn('10086')
     assert.equal(abortedSid, sid)
     assert.equal(waiter.steered, true)
+
+    // DSH ReactLoopAgent exposes cancel(cause) requiring structured AgentCancelCause ({ kind: 'user' })
+    const fakeCtxCancel = {
+      agents: {
+        get() {
+          return {
+            cancel(cause) { cancelCause = cause },
+            whenIdle() { return Promise.resolve() },
+          }
+        },
+      },
+    }
+    const bridge2 = new DshCompanionBridge({ ctx: fakeCtxCancel, store })
+    await bridge2.abortPrivateTurn('10086')
+    assert.deepEqual(cancelCause, { kind: 'user' })
+
+    // DSH 0.4 V4 格式禁止在开放 turn/step 之外直接 append developer/message 或 assistant/message
+    let illegalAppends = 0
+    const fakeCtxSession = {
+      agents: {
+        get() {
+          return {
+            session: {
+              surface: { nodes: [1, 2, 3] },
+              append() { illegalAppends++ },
+            },
+          }
+        },
+        list() { return [] },
+      },
+    }
+    const bridge3 = new DshCompanionBridge({ ctx: fakeCtxSession, store })
+    const supRes = bridge3.suppressSessionRange(sid, { startSeq: 1, endSeq: 3, reason: 'steering_superseded' })
+    assert.equal(supRes.ok, false)
+    const mirRes = await bridge3.mirrorQqExchangeToSession({ userId: '10086', userText: 'hi', assistantText: 'hello' })
+    assert.equal(mirRes.ok, false)
+    assert.equal(illegalAppends, 0, 'must never append step-scoped events outside an open V4 turn/step')
   } finally {
     store.close()
     rmSync(dir, { recursive: true, force: true })
